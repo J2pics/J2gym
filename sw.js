@@ -1,0 +1,24 @@
+/* J2gym_ — service worker : l'app marche sans réseau (sous-sol de salle).
+   Changer VERSION à chaque mise à jour publiée. */
+const VERSION = 'j2gym-1';
+const ASSETS = [
+  './', 'index.html', 'app.css', 'app.js', 'exercises.js', 'manifest.webmanifest', 'profil.webp',
+  'fonts/inter-tight.woff2', 'fonts/instrument-serif-italic.woff2',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'
+];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+/* cache d'abord (instantané, hors ligne), puis mise à jour en arrière-plan */
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  e.respondWith(caches.open(VERSION).then(async c => {
+    const hit = await c.match(req, { ignoreSearch: true });
+    const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
+    return hit || net;
+  }));
+});
