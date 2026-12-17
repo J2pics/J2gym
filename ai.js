@@ -9,16 +9,31 @@ const $ = s => document.querySelector(s);
 const D = () => J.db;
 const N = () => J.nutr;
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
-const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
+/* modèles du niveau gratuit (déc. 2026), du plus adapté au plus léger. Les 2.5 en dernier recours :
+   Google ne les ouvre plus aux nouveaux comptes (une clé neuve y reste bloquée ou très lente). */
+const MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+/* réflexion courte = réponse rapide (les « lite » réfléchissent déjà au minimum) */
+const noThink = new Set();
+const thinkCfg = m => noThink.has(m) ? null : /^gemini-2\.5-flash$/.test(m) ? { thinkingBudget: 0 } : /lite|^gemini-[12]\./.test(m) ? null : { thinkingLevel: 'low' };
+const mLabel = m => {
+  if (!m) return 'Gemini';
+  const w = m.replace(/^gemini-/, '').replace(/-latest$/, '').split('-').map(x => /^[\d.]+$/.test(x) ? x : x.charAt(0).toUpperCase() + x.slice(1));
+  return ('Gemini ' + w.join(' ')).replace(' Flash Lite', ' Flash-Lite');
+};
 
 class AIErr extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
 const MSG = {
   nokey: 'Active d’abord l’IA : Réglages → IA (gratuit, 2 minutes).',
-  badkey: 'Google refuse ta clé : vérifie-la dans Réglages → IA.',
-  quota: 'Limite gratuite de ta clé atteinte pour le moment : réessaie dans une minute.',
+  badkey: 'Google refuse ta clé. Vérifie-la dans Réglages → IA, ou crée une nouvelle clé dans AI Studio.',
+  blocked: 'Google a bloqué ou restreint cette clé : crée une nouvelle clé dans AI Studio, puis mets-la dans Réglages → IA.',
+  quota: 'Limite gratuite de Google atteinte pour le moment : réessaie dans une minute (la limite du jour repart à 9 h).',
+  nomodel: 'Aucun modèle Gemini gratuit ne répond avec cette clé. Réglages → IA → « Tester » montre le détail.',
+  busy: 'Les serveurs de Google sont surchargés : réessaie dans un instant.',
+  region: 'Gemini n’est pas disponible depuis ce pays ou ce réseau.',
   net: 'Pas de connexion internet.',
-  timeout: 'L’IA met trop de temps à répondre : réessaie.',
-  empty: 'L’IA n’a rien répondu : reformule ta demande.'
+  timeout: 'Google ne répond pas : réessaie dans un instant.',
+  empty: 'L’IA n’a rien répondu : reformule ta demande.',
+  cancel: 'Arrêté.'
 };
 const errText = e => e instanceof AIErr && MSG[e.code] ? MSG[e.code] : 'Erreur de l’IA : ' + (e && e.message || e);
 /* Google réserve Gemini aux 18 ans et plus : l'IA ne s'active que si le profil indique 18 ans ou plus */
@@ -29,56 +44,149 @@ const ready = ownKey;
 const offer = () => ownKey() || adult() || !ageKnown();   /* afficher les boutons IA (sinon : moins de 18 ans) */
 
 /* ---------- client Gemini ---------- */
-async function call(model, body, key, timeout) {
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), timeout);
+/* erreur Google → code compris par l'app */
+function aiError(st, d) {
+  const er = (d && d.error) || {}, m = er.message || 'HTTP ' + st, gs = er.status || '';
+  const why = (Array.isArray(er.details) ? er.details : []).map(x => x && x.reason).filter(Boolean).join(' ');
+  const all = m + ' ' + why;
+  let code = 'http';
+  if (st === 401 || gs === 'UNAUTHENTICATED' || /API_KEY_INVALID|API key not valid|API key expired|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(all)) code = 'badkey';
+  else if (/SERVICE_BLOCKED|SERVICE_DISABLED|CONSUMER_SUSPENDED|REFERRER_BLOCKED|IP_ADDRESS_BLOCKED|leaked|has not been used in project|is disabled/i.test(all)) code = 'blocked';
+  else if (st === 400 && /thinking/i.test(m)) code = 'think';
+  else if (st === 400 && /location is not supported/i.test(m)) code = 'region';
+  else if (st === 404 || /not found|is not supported|no longer available|not available|deprecated|does not have access|limiting access/i.test(m)) code = 'model';
+  else if (st === 429 || gs === 'RESOURCE_EXHAUSTED') code = /limit: ?0\b/.test(m) ? 'model' : 'quota';
+  else if (st === 403 || gs === 'PERMISSION_DENIED') code = 'model';
+  else if (st >= 500 || gs === 'UNAVAILABLE' || /overloaded/i.test(m)) code = 'busy';
+  const e = new AIErr(code, m); e.status = st; e.why = why; return e;
+}
+const pickText = d => { const c = d.candidates && d.candidates[0]; return ((c && c.content && c.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join(''); };
+/* un appel. Avec onText : réponse en direct (streaming). Minuterie « horloge murale » vérifiée chaque seconde :
+   sur iPhone, une app passée en arrière-plan gèle ses minuteries, et une requête peut ne jamais revenir. */
+async function call(model, body, key, o = {}) {
+  const ctl = new AbortController(), stream = !!o.onText, ext = o.signal;
+  let why = '', last = Date.now(), limit = o.wait || 40000, text = '';
+  const stop = w => { if (!why) { why = w; ctl.abort(); } };
+  const onExt = () => stop('cancel');
+  if (ext) { if (ext.aborted) stop('cancel'); else ext.addEventListener('abort', onExt); }
+  const tick = setInterval(() => { if (Date.now() - last > limit) stop('timeout'); }, 1000);
   try {
-    const r = await fetch(API + 'models/' + model + ':generateContent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctl.signal });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const m = (d.error && d.error.message) || 'HTTP ' + r.status, st = (d.error && d.error.status) || '';
-      if (r.status === 404 || /not found|is not supported|no longer available/i.test(m)) throw new AIErr('model', m);
-      if (r.status === 429 || st === 'RESOURCE_EXHAUSTED') throw new AIErr('quota', m);
-      if (r.status === 401 || r.status === 403 || /API key/i.test(m)) throw new AIErr('badkey', m);
-      throw new AIErr('http', m);
+    const r = await fetch(API + 'models/' + model + (stream ? ':streamGenerateContent?alt=sse' : ':generateContent'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctl.signal });
+    if (!r.ok) { const t = await r.text().catch(() => ''); let d = {}; try { d = JSON.parse(t.replace(/^\s*data:\s*/, '')); } catch (e) { /* page d'erreur */ } throw aiError(r.status, d); }
+    if (!stream) {
+      const d = await r.json(); text = pickText(d).trim();
+      if (!text) { const c = d.candidates && d.candidates[0]; throw new AIErr('empty', (d.promptFeedback && d.promptFeedback.blockReason) || (c && c.finishReason) || ''); }
+      return text;
     }
-    const c = d.candidates && d.candidates[0];
-    const text = ((c && c.content && c.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
-    if (!text) throw new AIErr('empty', (d.promptFeedback && d.promptFeedback.blockReason) || (c && c.finishReason) || '');
-    return text;
+    last = Date.now(); limit = o.idle || 35000;
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let buf = '', fin = '';
+    const eat = ln => {
+      if (!ln.startsWith('data:')) return;
+      let d; try { d = JSON.parse(ln.slice(5)); } catch (e) { return; }
+      if (d.error) throw aiError(d.error.code || 500, d);
+      const t = pickText(d); if (t) { text += t; o.onText(text); }
+      const c = d.candidates && d.candidates[0]; if (c && c.finishReason) fin = c.finishReason;
+      if (d.promptFeedback && d.promptFeedback.blockReason) fin = d.promptFeedback.blockReason;
+    };
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      last = Date.now(); buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) { eat(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
+    }
+    eat(buf.trim());
+    if (!text.trim()) throw new AIErr('empty', fin);
+    return text.trim();
   } catch (e) {
-    if (e.name === 'AbortError') throw new AIErr('timeout');
-    if (e instanceof AIErr) throw e;
-    throw new AIErr('net', e.message);
-  } finally { clearTimeout(to); }
+    let err = why ? new AIErr(why) : e instanceof AIErr ? e : e && e.name === 'AbortError' ? new AIErr('cancel') : new AIErr('net', e && e.message);
+    if (text.trim() && err.code !== 'empty') err.partial = text.trim();
+    throw err;
+  } finally { clearInterval(tick); if (ext) ext.removeEventListener('abort', onExt); }
 }
 function parseJSON(t) {
   const s = t.replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try { return JSON.parse(s); } catch (e) { const m = s.match(/[{[][\s\S]*[}\]]/); if (m) { try { return JSON.parse(m[0]); } catch (e2) { /* plus bas */ } } }
   throw new AIErr('http', 'réponse illisible, réessaie');
 }
-async function gemini({ system, parts, history = [], schema = null, timeout = 60000 }) {
+/* ordre d'essai : le dernier modèle qui a marché, puis la liste (sans ceux que la clé n'a pas) */
+function modelOrder(ai) {
+  const av = Array.isArray(ai.avail) && ai.avail.length ? ai.avail : null;
+  const first = ai.model && !/^gemini-[12]\./.test(ai.model) ? [ai.model] : [];
+  const L = [...first, ...MODELS].filter((m, i, a) => m && a.indexOf(m) === i && (!av || av.includes(m) || /latest$/.test(m)));
+  return L.length ? L : MODELS.slice();
+}
+async function gemini({ system, parts, history = [], schema = null, onText = null, onStatus = null, signal = null, wait = 30000 }) {
   const ai = D().ai; if (!ai || !ai.key) throw new AIErr('nokey');
-  const body = { contents: [...history, { role: 'user', parts }] };
-  if (system) body.systemInstruction = { parts: [{ text: system }] };
-  if (schema) body.generationConfig = { responseMimeType: 'application/json', responseSchema: schema };
-  const order = [ai.model, ...MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
-  let last = null;
-  for (const m of order) {
+  const base = { contents: [...history, { role: 'user', parts }] };
+  if (system) base.systemInstruction = { parts: [{ text: system }] };
+  const order = modelOrder(ai), t0 = Date.now();
+  let last = null, slow = 0;
+  for (let i = 0; i < order.length; i++) {
+    const m = order[i], gc = {};
+    if (schema) { gc.responseMimeType = 'application/json'; gc.responseSchema = schema; }
+    const th = thinkCfg(m); if (th) gc.thinkingConfig = th;
+    const body = Object.keys(gc).length ? { ...base, generationConfig: gc } : base;
     try {
-      const t = await call(m, body, ai.key, timeout);
+      const t = await call(m, body, ai.key, { onText: schema ? null : onText, signal, wait: slow ? 25000 : wait });
       if (ai.model !== m) { ai.model = m; J.save(); }
       return schema ? parseJSON(t) : t;
-    } catch (e) { last = e; if (e.code === 'model' || e.code === 'quota') continue; throw e; }
+    } catch (e) {
+      last = e;
+      if (e.partial || e.code === 'cancel') throw e;
+      if (e.code === 'think' && !noThink.has(m)) { noThink.add(m); i--; continue; }
+      if (e.code === 'timeout') {
+        if (++slow > 1 || Date.now() - t0 > 70000) throw e;
+        const j = order.findIndex((x, k) => k > i && /lite/.test(x));   /* modèle trop lent → un « lite », plus rapide */
+        if (j > 0) i = j - 1;
+        if (onStatus) onStatus('Google met du temps : j’essaie un modèle plus rapide…');
+        continue;
+      }
+      if (['model', 'quota', 'busy', 'think'].includes(e.code)) { if (onStatus && e.code !== 'model') onStatus(e.code === 'quota' ? 'Limite atteinte sur ce modèle : j’en essaie un autre…' : 'Google est surchargé : j’essaie un autre modèle…'); continue; }
+      throw e;
+    }
   }
-  throw last && last.code === 'model' ? new AIErr('http', 'aucun modèle Gemini disponible avec cette clé') : last;
+  if (!last || last.code === 'model' || last.code === 'think') throw new AIErr('nomodel', last && last.message);
+  throw last;
 }
-async function testKey(key) {
-  let r;
-  try { r = await fetch(API + 'models?pageSize=200', { headers: { 'x-goog-api-key': key } }); } catch (e) { throw new AIErr('net', e.message); }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new AIErr([400, 401, 403].includes(r.status) ? 'badkey' : 'http', (d.error && d.error.message) || 'HTTP ' + r.status); e.status = r.status; throw e; }
-  const names = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
-  return MODELS.find(m => names.includes(m)) || names.find(n => /flash/.test(n) && !/(image|tts|live|audio|embed|exp|preview)/.test(n)) || names.find(n => /flash/.test(n)) || names[0] || MODELS[0];
+/* liste des modèles de la clé (teste aussi la clé elle-même) */
+async function listModels(key) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(API + 'models?pageSize=1000', { headers: { 'x-goog-api-key': key }, signal: ctl.signal });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw aiError(r.status, d);
+    return (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+  } catch (e) { if (e instanceof AIErr) throw e; throw new AIErr(e && e.name === 'AbortError' ? 'timeout' : 'net', e && e.message); }
+  finally { clearTimeout(to); }
+}
+function candidates(names) {
+  const c = MODELS.filter(m => names.includes(m));
+  names.filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n) && !c.includes(n)).forEach(n => c.push(n));   /* modèles sortis après cette version */
+  return c.length ? c : MODELS.slice();
+}
+/* vraie petite génération : prouve que la clé ET le modèle marchent */
+async function tinyTest(m, key, wait = 25000) {
+  for (let k = 0; k < 2; k++) {
+    const th = thinkCfg(m), body = { contents: [{ role: 'user', parts: [{ text: 'Réponds seulement : OK' }] }] };
+    if (th) body.generationConfig = { thinkingConfig: th };
+    try { return await call(m, body, key, { wait }); } catch (e) { if (e.code === 'think' && !noThink.has(m)) { noThink.add(m); continue; } throw e; }
+  }
+  throw new AIErr('model');
+}
+async function testKey(key, onStatus) {
+  const names = await listModels(key), c = candidates(names).slice(0, 5);
+  let last = null, slow = 0;
+  for (let i = 0; i < c.length; i++) {
+    const m = c[i];
+    if (onStatus) onStatus('Clé reconnue. Test de ' + mLabel(m) + '…');
+    try { await tinyTest(m, key, 20000); return { model: m, avail: names }; }
+    catch (e) {
+      last = e; if (['badkey', 'blocked', 'net', 'region'].includes(e.code)) throw e;
+      if (e.code === 'timeout') { if (++slow > 1) throw e; const j = c.findIndex((x, k) => k > i && /lite/.test(x)); if (j > 0) i = j - 1; }
+    }
+  }
+  throw last && !['model', 'think'].includes(last.code) ? last : new AIErr('nomodel', last && last.message);
 }
 /* photo → JPEG ≤ 1024 px pour l'envoi */
 function imagePart(file, max = 1024) {
@@ -95,11 +203,21 @@ function imagePart(file, max = 1024) {
     img.src = url;
   });
 }
-const loadingSheet = txt => J.openSheet(`<div class="loading"><i></i><p>${esc(txt)}</p></div>`);
+/* attente d'une réponse IA : temps écoulé + Annuler (fermer la feuille annule la requête) */
+function loadingSheet(txt) {
+  const ctl = new AbortController(), t0 = Date.now();
+  J.openSheet(`<div class="loading"><i></i><p>${esc(txt)}</p><small class="ld-t" id="ldt"></small><button class="ghost sm" data-act="sheetClose">Annuler</button></div>`);
+  J.sheetCleanup = () => ctl.abort();
+  const tk = setInterval(() => {
+    const el = $('#ldt'); if (!el) { clearInterval(tk); return; }
+    const n = Math.round((Date.now() - t0) / 1000); el.textContent = n < 3 ? '' : n < 20 ? n + ' s' : n + ' s · Google est lent, patiente encore un peu';
+  }, 1000);
+  return ctl.signal;
+}
 const stillLoading = () => !!$('#sheets .loading');
 function errorSheet(e, retry) {
   J.openSheet(`<div class="sh"><b class="h2">Oups</b></div><p class="tx">${esc(errText(e))}</p>
-    <div class="btns2"><button class="ghost" data-act="sheetClose">Fermer</button>${e.code === 'badkey' || e.code === 'nokey' ? '<button class="btn plain" data-act="aiSetup">Réglages IA</button>' : retry ? `<button class="btn plain" data-act="${retry}">Réessayer</button>` : '<span></span>'}</div>`);
+    <div class="btns2"><button class="ghost" data-act="sheetClose">Fermer</button>${['badkey', 'nokey', 'blocked', 'nomodel'].includes(e.code) ? '<button class="btn plain" data-act="aiSetup">Réglages IA</button>' : retry ? `<button class="btn plain" data-act="${retry}">Réessayer</button>` : '<span></span>'}</div>`);
 }
 const AGE_TXT = 'L’IA de l’app utilise Google Gemini, que Google réserve aux 18 ans et plus.';
 /* IA pas encore active : âge manquant, moins de 18 ans, ou clé à créer (guide) */
@@ -164,7 +282,7 @@ function gdRender() {
     <p class="gd-msg ${gd.cls}" id="gdm" role="status">${esc(gd.msg)}</p>
     <div class="btns2"><button class="ghost" data-act="gdPrev">Retour</button><button class="btn plain" data-act="gdTest">Activer</button></div>`;
   else b = `<div class="gd-done"><span class="gd-ok">${ic('check')}</span><b class="h2">C’est activé !</b>
-    <p class="tx">Ton IA marche avec ta clé (${esc(gd.model || 'Gemini')}). Essaie :</p>
+    <p class="tx">Ton IA marche avec ta clé (${esc(mLabel(gd.model))}). Essaie :</p>
     <div class="stack"><button class="btn wide" data-act="gdTry" data-to="coach">Parler au coach</button><button class="ghost wide" data-act="gdTry" data-to="meal">Calories d’un repas en photo</button></div></div>`;
   J.sheetCleanup = null;               /* changer d'étape ne ferme pas le guide */
   J.openSheet(top + b, 'top gd');
@@ -177,9 +295,9 @@ async function gdTest(auto) {
   if (!keyOk(k)) { gdMsg(!k ? 'Colle d’abord ta clé.' : keyShort(k) ? SHORT_TXT : 'Ce n’est pas une clé Gemini : elle commence par AQ. et fait 53 caractères (ou AIza… pour les anciennes clés).', 'err'); return; }
   gd.busy = true; gdMsg(gd.tries ? `Nouvel essai (${gd.tries + 1}/5)…` : 'Test de la clé auprès de Google…');
   try {
-    const model = await testKey(k);
+    const { model, avail } = await testKey(k, t => gdMsg(t));
     if (!gd) return;
-    D().ai = { key: k, model }; J.save(true);
+    D().ai = { key: k, model, avail }; J.save(true);
     gd.busy = false; gd.model = model; gd.step = 6; gdStore(); gdRender();
   } catch (e) {
     if (!gd) return;
@@ -197,16 +315,41 @@ async function gdTest(auto) {
 
 /* ---------- réglages IA ---------- */
 J.on('settings', () => `<div class="sec"><span class="lb ink">IA</span></div>
-  <div class="card" style="padding:0"><button class="srow2" data-act="aiSetup"><div class="t"><b>Coach, repas &amp; machines (IA)</b><span>${ownKey() ? 'Activée · ' + esc(D().ai.model || 'Gemini') : adult() ? 'À activer : gratuit, 2 minutes' : ageKnown() ? 'Réservée aux 18 ans et plus' : 'Indique ton âge dans ton profil'}</span></div>${ic('right')}</button></div>`);
+  <div class="card" style="padding:0"><button class="srow2" data-act="aiSetup"><div class="t"><b>Coach, repas &amp; machines (IA)</b><span>${ownKey() ? 'Activée · ' + esc(mLabel(D().ai.model)) : adult() ? 'À activer : gratuit, 2 minutes' : ageKnown() ? 'Réservée aux 18 ans et plus' : 'Indique ton âge dans ton profil'}</span></div>${ic('right')}</button></div>`);
 function setupSheet() {
   if (!ownKey()) return needAI();
   const k = D().ai.key;
   J.openSheet(`<div class="sh"><b class="h2">IA activée</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
-    <div class="tip"><b>Ta clé Google Gemini marche.</b> Modèle : ${esc(D().ai.model || 'auto')} · clé ${esc(k.slice(0, 6))}…${esc(k.slice(-4))}</div>
+    <div class="tip"><b>Clé Google Gemini enregistrée.</b> Modèle : <span id="aimod">${esc(mLabel(D().ai.model))}</span> · clé ${esc(k.slice(0, 6))}…${esc(k.slice(-4))}</div>
     <p class="tx" style="font-size:12.5px">La clé reste sur ce téléphone et ne part jamais dans les sauvegardes. Ce que tu demandes à l’IA (questions, photos, résumé de ton profil et de tes séances) passe par Google. L’IA peut se tromper : vérifie les chiffres importants.</p>
-    <p class="tx" id="aist" style="font-size:13px"></p>
-    <div class="btns2"><button class="ghost" data-act="aiRetest">Tester</button><button class="ghost" data-act="aiChange">Changer de clé</button></div>
+    <div id="aist" class="dg" role="status"></div>
+    <div class="btns2"><button class="ghost" data-act="aiRetest">Tester l’IA</button><button class="ghost" data-act="aiChange">Changer de clé</button></div>
     <button class="ghost wide red" style="margin-top:8px" data-act="aiDel">Supprimer ma clé</button>`, 'top');
+}
+
+/* test complet depuis les réglages : la clé, puis chaque modèle (temps de réponse ou erreur exacte de Google) */
+const SHORT = { badkey: 'clé refusée', blocked: 'clé bloquée', model: 'pas disponible', quota: 'limite atteinte', busy: 'surchargé', timeout: 'trop lent (20 s)', net: 'pas de réseau', region: 'pays non couvert', empty: 'réponse vide', think: 'pas disponible' };
+let dgRun = false;
+async function diagnose() {
+  const st = $('#aist'); if (!st || dgRun) return;
+  dgRun = true;
+  const key = D().ai.key, rows = [];
+  const show = (foot = '') => { const el = $('#aist'); if (el) el.innerHTML = rows.map(r => `<div class="dgr ${r.c}"><span>${esc(r.n)}</span><b>${esc(r.t)}</b></div>`).join('') + foot; };
+  rows.push({ n: 'Clé', c: 'wait', t: 'test…' }); show();
+  let names;
+  try { names = await listModels(key); rows[0].c = 'ok'; rows[0].t = 'reconnue'; }
+  catch (e) { rows[0].c = 'ko'; rows[0].t = SHORT[e.code] || 'erreur'; show(`<p class="dgs ko">${esc(errText(e))}</p><p class="dgd">${esc(e.message || '')}</p>`); dgRun = false; return; }
+  let best = null, lastErr = null;
+  for (const m of candidates(names).slice(0, 6)) {
+    const r = { n: mLabel(m), c: 'wait', t: '…' }; rows.push(r); show();
+    const t0 = Date.now();
+    try { await tinyTest(m, key, 20000); r.c = 'ok'; r.t = '✓ ' + ((Date.now() - t0) / 1000).toFixed(1).replace('.', ',') + ' s'; if (!best) best = m; }
+    catch (e) { r.c = 'ko'; r.t = SHORT[e.code] || 'erreur'; lastErr = e; if (['badkey', 'blocked', 'net', 'region'].includes(e.code)) break; }
+    show();
+  }
+  if (best) { D().ai.model = best; D().ai.avail = names; J.save(true); show(`<p class="dgs">L’IA utilise <b>${esc(mLabel(best))}</b>.</p>`); const am = $('#aimod'); if (am) am.textContent = mLabel(best); }
+  else show(`<p class="dgs ko">${esc(lastErr ? errText(lastErr) : MSG.nomodel)}</p>${lastErr && lastErr.message ? `<p class="dgd">${esc(lastErr.message)}</p>` : ''}`);
+  dgRun = false;
 }
 
 /* ---------- coach ---------- */
@@ -231,7 +374,7 @@ function context() {
     seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', '))
   };
 }
-let busy = false;
+let busy = false, live = null, liveRaf = 0;
 function md(t) {
   const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s).,!?:;]|$)/g, '$1<i>$2</i>');
   let out = '', list = false;
@@ -245,23 +388,49 @@ function md(t) {
   return out + (list ? '</ul>' : '');
 }
 const SUGG = ['Analyse ma semaine d’entraînement', 'Combien de protéines je dois manger ?', 'Que manger ce soir pour finir mes macros ?', 'Je stagne au développé couché, que faire ?', 'Propose-moi une séance jambes de 45 min', 'Ma sèche avance bien ?'];
+const STOP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+function waitTxt() {
+  if (!live) return '';
+  if (live.status) return live.status;
+  const n = Math.round((Date.now() - live.t0) / 1000);
+  return n < 4 ? 'Le coach réfléchit…' : n < 15 ? `Le coach réfléchit… ${n} s` : `Google est lent… ${n} s`;
+}
+const liveHTML = () => live && live.text ? `<div class="msg a live" id="clive">${md(live.text)}<i class="caret"></i></div>`
+  : `<div class="msg a typing" id="clive" aria-label="Le coach écrit"><span class="dots"><i></i><i></i><i></i></span><span class="tw" id="ctw">${esc(waitTxt())}</span></div>`;
+/* mise à jour de la bulle en cours sans tout redessiner ; suit le bas de la conversation si on y est */
+function liveUpd() {
+  if (liveRaf) return;
+  liveRaf = requestAnimationFrame(() => {
+    liveRaf = 0;
+    if (!live || J.route[0] !== 'coach') return;
+    const el = $('#clive'); if (!el) return;
+    const de = document.documentElement, near = innerHeight + scrollY >= de.scrollHeight - 180;
+    if (live.text) { if (!el.classList.contains('live')) { el.className = 'msg a live'; el.removeAttribute('aria-label'); } el.innerHTML = md(live.text) + '<i class="caret"></i>'; }
+    else { const tw = $('#ctw'); if (tw) tw.textContent = waitTxt(); }
+    if (near) scrollTo(0, de.scrollHeight);
+  });
+}
 function vCoach() {
-  const msgs = D().coach;
-  let h = J.head('Coach', '<span class="pill"><i></i>IA · Gemini</span>');
-  if (!ready()) {
+  const msgs = D().coach, on = ready();
+  let h = J.head('Coach', on ? '<span class="pill"><i></i>Gemini</span>' : '');
+  if (!on) {
     return h + `<div class="card coach-off"><b class="h2">Ton coach IA</b>
       <p>Il connaît ton profil, ta sèche ou ta prise de masse, tes repas et tes séances, et répond à tes questions d’entraînement et de nutrition.</p>
       ${adult() ? `<p class="dim">Gratuit avec ta propre clé Google Gemini : 2 minutes, je te guide.</p><button class="btn wide" data-act="aiGuide">Me guider</button>`
         : ageKnown() ? `<p class="dim">${AGE_TXT} Tout le reste de l’app marche sans elle.</p>`
         : `<p class="dim">${AGE_TXT} Indique ton âge dans ton profil pour l’activer.</p><button class="btn wide" data-act="nav" data-to="profil">Mon profil</button>`}</div>`;
   }
-  h += `<div class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}">${m.role === 'user' ? esc(m.text).replace(/\n/g, '<br>') : md(m.text)}</div>`).join('')
+  const lastErr = !busy && msgs.length && msgs[msgs.length - 1].err ? msgs[msgs.length - 1] : null;
+  h += `<div class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}">${m.role === 'user' ? esc(m.text).replace(/\n/g, '<br>') : md(m.text)}${m === lastErr ? `<div class="mact"><button class="chip" data-act="cRetry">Réessayer</button>${['badkey', 'blocked', 'nomodel'].includes(m.code) ? '<button class="chip" data-act="aiSetup">Réglages IA</button>' : ''}</div>` : ''}</div>`).join('')
     : `<div class="msg a"><p>Salut ! Je vois ton profil, ta phase, tes repas et tes dernières séances. Qu’est-ce que je peux faire pour toi ?</p></div>`}
-    ${busy ? '<div class="msg a typing" aria-label="Le coach écrit"><i></i><i></i><i></i></div>' : ''}</div>`;
-  if (!msgs.length && !busy) h += `<div class="sugg">${SUGG.map(s => `<button class="chip" data-act="cSugg">${esc(s)}</button>`).join('')}</div>`;
+    ${busy ? liveHTML() : ''}</div>`;
+  if (!msgs.length && !busy) h += `<div class="sugg">${SUGG.map(x => `<button class="chip" data-act="cSugg">${esc(x)}</button>`).join('')}</div>`;
   if (msgs.length && !busy) h += '<button class="ghost wide red" style="margin-top:6px" data-act="cClear">Effacer la conversation</button>';
-  h += `<div class="cbar"><textarea id="cin" rows="1" placeholder="Pose ta question…" aria-label="Message au coach" data-in="cin"></textarea><button class="send" data-act="cSend" aria-label="Envoyer" ${busy ? 'disabled' : ''}>${ic('send')}</button></div>`;
-  J.after(() => { scrollTo(0, document.documentElement.scrollHeight); });
+  h += `<div class="cdock"><div class="cbar"><textarea id="cin" rows="1" placeholder="Pose ta question…" aria-label="Message au coach" data-in="cin"></textarea>${busy
+    ? `<button class="send stop" data-act="cStop" aria-label="Arrêter la réponse">${STOP_SVG}</button>`
+    : `<button class="send" data-act="cSend" aria-label="Envoyer">${ic('send')}</button>`}</div></div>`;
+  /* après le rendu ET après le retour en haut de page fait par la navigation : on montre le dernier message */
+  J.after(() => requestAnimationFrame(() => scrollTo(0, document.documentElement.scrollHeight)));
   return h;
 }
 function chatHistory() {
@@ -274,12 +443,22 @@ async function send(text) {
   text = String(text || '').trim(); if (!text || busy) return;
   const hist = chatHistory(), db = D();
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop();
-  db.coach.push({ role: 'user', text, t: Date.now() }); busy = true; J.save(); J.render();
+  db.coach.push({ role: 'user', text, t: Date.now() });
+  busy = true; live = { text: '', t0: Date.now(), status: '', ctl: new AbortController() };
+  J.save(); J.render();
+  const tk = setInterval(liveUpd, 1000);
+  let ans = null, err = null;
   try {
-    const ans = await gemini({ system: COACH + '\n\nDonnées de l’utilisateur (JSON) :\n' + JSON.stringify(context()), history: hist, parts: [{ text }] });
-    db.coach.push({ role: 'model', text: ans, t: Date.now() });
-  } catch (e) { db.coach.push({ role: 'model', text: errText(e), t: Date.now(), err: true }); }
-  busy = false;
+    ans = await gemini({ system: COACH + '\n\nDonnées de l’utilisateur (JSON) :\n' + JSON.stringify(context()), history: hist, parts: [{ text }], signal: live.ctl.signal,
+      onText: t => { if (live) { live.text = t; live.status = ''; liveUpd(); } }, onStatus: t => { if (live) { live.status = t; liveUpd(); } } });
+  } catch (e) { err = e; }
+  clearInterval(tk);
+  const part = (err && err.partial) || (live && live.text) || '';
+  busy = false; live = null;
+  if (ans) db.coach.push({ role: 'model', text: ans, t: Date.now() });
+  else if (err && err.code === 'cancel') { if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse arrêtée)*', t: Date.now() }); }
+  else if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse coupée : ' + errText(err) + ')*', t: Date.now() });
+  else db.coach.push({ role: 'model', text: errText(err), t: Date.now(), err: true, code: err && err.code });
   if (db.coach.length > 80) db.coach.splice(0, db.coach.length - 80);
   J.save(); if (J.route[0] === 'coach') J.render();
 }
@@ -342,16 +521,16 @@ function machSchema() {
 }
 let mc = null;
 async function machineFlow(resolve, file) {
-  loadingSheet('Je regarde la machine…');
+  const sig = loadingSheet('Je regarde la machine…');
   try {
     const img = await imagePart(file);
     const list = D().exercises.map(e => `${e.id} : ${e.name}`).join('\n');
-    const r = await gemini({ system: MACH_SYS, schema: machSchema(), parts: [{ text: 'Exercices déjà dans l’application (id : nom) :\n' + list }, img.part] });
+    const r = await gemini({ system: MACH_SYS, schema: machSchema(), parts: [{ text: 'Exercices déjà dans l’application (id : nom) :\n' + list }, img.part], signal: sig, wait: 60000 });
     if (!stillLoading()) { if (resolve) resolve(null); return; }
     const ex = (r.exercices || []).map((x, i) => ({ ...x, on: i === 0, known: !!(x.id && D().exercises.some(e => e.id === x.id)) }));
     mc = { r, ex, preview: img.preview, resolve };
     machineSheet();
-  } catch (e) { if (resolve) resolve(null); errorSheet(e); }
+  } catch (e) { if (resolve) resolve(null); if (e.code !== 'cancel') errorSheet(e); }
 }
 function machineSheet() {
   const { r, ex, preview } = mc;
@@ -372,13 +551,13 @@ const LABEL_SCHEMA = { type: 'OBJECT', properties: { nom: { type: 'STRING' }, ma
 async function labelFlow(code) {
   if (!ready()) return needAI();
   const file = await N().pickImage(false); if (!file) return;
-  loadingSheet('Lecture de l’étiquette…');
+  const sig = loadingSheet('Lecture de l’étiquette…');
   try {
     const img = await imagePart(file, 1280);
-    const r = await gemini({ system: 'Lis le tableau des valeurs nutritionnelles sur la photo d’emballage. Donne les valeurs POUR 100 g (ou 100 ml), le nom du produit et la portion indiquée en grammes si elle existe (sinon 0). Réponds uniquement en JSON.', schema: LABEL_SCHEMA, parts: [{ text: 'Photo de l’étiquette :' }, img.part] });
+    const r = await gemini({ system: 'Lis le tableau des valeurs nutritionnelles sur la photo d’emballage. Donne les valeurs POUR 100 g (ou 100 ml), le nom du produit et la portion indiquée en grammes si elle existe (sinon 0). Réponds uniquement en JSON.', schema: LABEL_SCHEMA, parts: [{ text: 'Photo de l’étiquette :' }, img.part], signal: sig, wait: 60000 });
     if (!stillLoading()) return;
     N().foodSheet({ name: r.nom || 'Produit ' + code, brand: r.marque || '', src: 'ia', code: code || '', per: { kcal: Math.round(r.kcal_100g || 0), p: r.proteines_100g || 0, c: r.glucides_100g || 0, f: r.lipides_100g || 0 }, portion: r.portion_g > 0 ? { g: r.portion_g, label: fk(r.portion_g) + ' g' } : null });
-  } catch (e) { errorSheet(e); }
+  } catch (e) { if (e.code !== 'cancel') errorSheet(e); }
 }
 
 /* ---------- branchements ---------- */
@@ -397,11 +576,7 @@ Object.assign(J.A, {
   aiDel: async () => { if (!await J.ask('Supprimer ta clé Gemini ?', 'Le coach et les fonctions photo IA seront désactivés sur ce téléphone.', 'Supprimer', true)) return; D().ai = { key: '', model: '' }; J.save(true); J.render(); },
   aiGuide: () => needAI(),
   aiChange: () => openGuide(5),
-  aiRetest: async () => {
-    const st = $('#aist'); if (st) st.textContent = 'Test de la clé…';
-    try { const model = await testKey(D().ai.key); D().ai.model = model; J.save(true); if (st) st.innerHTML = 'Clé OK · <b>' + esc(model) + '</b>'; }
-    catch (e) { if (st) st.innerHTML = '<b style="color:var(--red)">' + esc(errText(e)) + '</b>'; }
-  },
+  aiRetest: () => diagnose(),
   gdNext: () => { gd.step = Math.min(5, gd.step + 1); gdStore(); gdRender(); },
   gdPrev: () => { gd.step = Math.max(0, gd.step - 1); gdStore(); gdRender(); },
   gdGo: el => { gd.step = +el.dataset.s; gdStore(); gdRender(); },
@@ -414,7 +589,9 @@ Object.assign(J.A, {
     if (keyOk(k)) gdTest(); else gdMsg(!k ? 'Rien à coller : copie d’abord ta clé sur la page de Google.' : keyShort(k) ? SHORT_TXT : 'Ce que tu as copié n’est pas une clé Gemini (elle commence par AQ.).', 'err');
   },
   gdTry: el => { const to = el.dataset.to; J.closeSheet(); if (to === 'meal') { J.go('nut'); setTimeout(openMealAI, 60); } else J.go('coach'); },
-  cSend: () => { const i = $('#cin'); if (!i) return; const v = i.value; i.value = ''; send(v); },
+  cSend: () => { const i = $('#cin'); if (!i || busy) return; const v = i.value; i.value = ''; i.style.height = ''; send(v); },
+  cStop: () => { if (live) live.ctl.abort(); },
+  cRetry: () => { const c = D().coach; if (busy || !c.length) return; if (c[c.length - 1].err) c.pop(); const u = c.length && c[c.length - 1].role === 'user' ? c.pop() : null; if (u) send(u.text); else J.render(); },
   cSugg: el => send(el.textContent),
   cClear: async () => { if (!await J.ask('Effacer la conversation ?', '', 'Effacer', true)) return; D().coach = []; J.save(true); J.render(); },
   fAI: () => openMealAI(),
@@ -422,16 +599,16 @@ Object.assign(J.A, {
   mGo: async () => {
     const t = $('#mtxt'); if (t) ml.text = t.value.trim();
     if (!ml.part && !ml.text) { J.toast('Prends une photo ou décris le repas'); return; }
-    loadingSheet('Estimation des calories…');
+    const sig = loadingSheet('Estimation des calories…');
     try {
       const parts = []; if (ml.text) parts.push({ text: 'Description : ' + ml.text }); else parts.push({ text: 'Estime ce repas.' }); if (ml.part) parts.push(ml.part);
-      const r = await gemini({ system: MEAL_SYS, schema: MEAL_SCHEMA, parts });
+      const r = await gemini({ system: MEAL_SYS, schema: MEAL_SCHEMA, parts, signal: sig, wait: ml.part ? 60000 : 40000 });
       if (!stillLoading()) return;
       ml.items = (r.aliments || []).filter(x => x && x.grammes > 0).map(x => ({ nom: x.nom, g: Math.round(x.grammes), g0: x.grammes, kcal: x.kcal || 0, p: x.proteines || 0, c: x.glucides || 0, f: x.lipides || 0, on: true }));
       ml.note = r.remarque || '';
       if (!ml.items.length) { errorSheet(new AIErr('empty'), 'mBack'); return; }
       mealResultSheet();
-    } catch (e) { errorSheet(e, 'mGo2'); }
+    } catch (e) { if (e.code !== 'cancel') errorSheet(e, 'mGo2'); }
   },
   mGo2: () => { mealInputSheet(); J.A.mGo(); },
   mBack: () => mealInputSheet(),
@@ -468,12 +645,22 @@ Object.assign(J.A, {
   aiLabel: el => labelFlow(el.dataset.code)
 });
 J.VIEWS.coach = vCoach;
-/* iPhone : la barre de message remonte au-dessus du clavier */
-if (window.visualViewport) {
-  const vv = window.visualViewport, fix = () => { const b = document.querySelector('.cbar'); if (!b) return; const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop); b.style.bottom = kb > 80 ? (kb + 8) + 'px' : ''; };
-  vv.addEventListener('resize', fix); vv.addEventListener('scroll', fix);
-}
-J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide };
+/* clavier ouvert (iPhone, Android) : la barre de message se pose juste au-dessus, la barre d'onglets se cache,
+   et la conversation garde son dernier message visible */
+(() => {
+  const vv = window.visualViewport, B = document.body;
+  const fix = () => {
+    const kb = vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+    const a = document.activeElement, typing = !!a && a.id === 'cin' && matchMedia('(pointer:coarse)').matches;
+    const was = B.classList.contains('kb'), on = kb > 80 || typing;
+    B.classList.toggle('kb', on); B.style.setProperty('--kb', (kb > 80 ? kb : 0) + 'px');
+    const d = document.querySelector('.cdock'); if (d) d.style.bottom = kb > 80 ? kb + 'px' : '';
+    if (on && !was && J.route[0] === 'coach') requestAnimationFrame(() => scrollTo(0, document.documentElement.scrollHeight));
+  };
+  if (vv) { vv.addEventListener('resize', fix); vv.addEventListener('scroll', fix); }
+  document.addEventListener('focusin', fix); document.addEventListener('focusout', () => setTimeout(fix, 80));
+})();
+J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide, diagnose, mLabel, MODELS };
 /* l'app a été rechargée pendant le guide (iPhone qui revient de Safari) : on reprend à la même étape */
 setTimeout(() => {
   let st = 0; try { st = +localStorage.getItem(GKEY) || 0; } catch (e) { /* rien */ }

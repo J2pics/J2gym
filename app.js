@@ -56,7 +56,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '9';
+const APP_V = '10';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -298,6 +298,7 @@ function render() {
   if (tb && h1 && !tb.querySelector('.ab-t')) tb.insertAdjacentHTML('beforeend', `<b class="ab-t">${esc(h1.textContent)}</b>`);
   const bar = app.querySelector(':scope > .ab, :scope > .topbar');
   abTh = bar && h1 ? Math.max(4, h1.getBoundingClientRect().bottom + scrollY - bar.offsetHeight - 6) : 4;
+  if (bar && bar.classList.contains('ab')) { const l = bar.querySelector('.ab-l'), r = bar.querySelector('.ab-r'); if (l && r) bar.style.setProperty('--abw', Math.max(44, l.scrollWidth, r.scrollWidth) + 'px'); }
   after.forEach(f => f());
   renderTabs(); renderLive(); renderRest(); onScroll(); tick(); wake();
 }

@@ -765,3 +765,45 @@ details.nutd[open] summary::after{content:"−"}
 .gm-key .gm-btn{flex:none;padding:7px 12px}
 .gm-key .gm-btn svg{width:15px;height:15px}
 .gd-tip b{color:var(--ink)}
+
+/* ================= v10 : coach (barre de message sur fond plein, réponse en direct), Suivi ================= */
+/* la barre de message est posée sur un fond plein qui descend jusqu'en bas : plus de texte visible autour */
+.cdock{position:fixed;left:0;right:0;bottom:0;z-index:58;padding:18px 10px calc(70px + var(--sab));background:linear-gradient(to bottom,transparent,var(--bg) 18px);pointer-events:none}
+.cdock .cbar{position:relative;left:auto;right:auto;bottom:auto;pointer-events:auto}
+body[data-r="coach"].kb .tabbar{display:none}
+body.kb .cdock{padding-bottom:8px}
+body[data-r="coach"] #app{padding-bottom:calc(var(--sab) + 160px + var(--kb,0px))}
+.cbar .send svg{width:20px;height:20px}
+.cbar .send.stop{background:var(--field2);color:var(--ink)}
+/* réponse qui s'écrit en direct */
+.msg.live .caret{display:inline-block;width:7px;height:15px;margin-left:3px;vertical-align:-2px;background:var(--acc);border-radius:2px;animation:blink 1s infinite}
+.msg.live>p:last-of-type{display:inline}
+.msg.typing{display:flex;align-items:center;gap:12px;padding:12px 16px}
+.msg.typing .dots{display:flex;gap:5px}
+.msg.typing .tw{font-size:12.5px;color:var(--dim);font-weight:600}
+.msg .mact{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.msg .mact .chip{color:var(--ink)}
+/* attente IA dans une feuille : temps écoulé + Annuler */
+.loading .ld-t{font-size:12.5px;color:var(--dim);min-height:1.2em;margin-top:-6px}
+/* « Réduire les animations » : le chargement doit quand même bouger, sinon on croit que c'est figé */
+@media (prefers-reduced-motion:reduce){.loading i{animation:spin 1.4s linear infinite!important}.typing i,.msg.live .caret{animation:blink 1.6s infinite!important}}
+/* diagnostic IA (Réglages → IA → Tester) */
+.dg{margin:12px 0 4px;font-size:13px}
+.dgr{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.dgr:first-child{border-top:0}
+.dgr span{color:var(--dim)}
+.dgr.ok b{color:#22a565}.dgr.ko b{color:var(--red)}.dgr.wait b{color:var(--dim)}
+.dgs{margin-top:10px;font-weight:600}.dgs.ko{color:var(--red)}
+.dgd{margin-top:4px;font-size:11.5px;color:var(--dim);word-break:break-word}
+/* Suivi : bouton « Maintien » invisible sur une carte (même couleur que la carte) */
+.card .btn.lt{background:var(--field)}
+/* courbes : remplissage compatible avec tous les iPhone (color-mix n'existe pas avant iOS 16.2) */
+.chart .ar{fill:var(--acc);fill-opacity:.13}
+@supports not (color:color-mix(in srgb,red 50%,blue)){.tabbar button.on:not(.tb-main) svg{background:var(--sel)}#toast button{background:rgba(127,127,127,.22)}}
+/* pesées : « jeu. 17 déc. » et pas « Jeu. 17 Déc. » */
+.wlist span{text-transform:none}.wlist span::first-letter{text-transform:uppercase}
+/* titres de section avec un sélecteur (Progression : 1RM / Charge / Volume) : passe à la ligne sur petit écran au lieu de déborder */
+.sec{flex-wrap:wrap;row-gap:8px;column-gap:10px}
+.sec>.seg{margin-left:auto;max-width:100%}
+/* barre du haut : colonnes gauche/droite de même largeur → titre compact vraiment centré */
+.ab{grid-template-columns:minmax(var(--abw,44px),auto) minmax(0,1fr) minmax(var(--abw,44px),auto)}
