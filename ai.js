@@ -372,8 +372,18 @@ function context() {
     objectifs_par_jour: n.targets(), mange_aujourdhui: n.todayTotals(), moyenne_7_jours: n.weekAvg(),
     pesees: db.weights.slice(-10).map(w => new Date(w.t).toISOString().slice(0, 10) + ' : ' + w.kg + ' kg'),
     seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', ')),
-    ...movesCtx(), ...ranksCtx()
+    ...movesCtx(), ...ranksCtx(), ...planCtx()
   };
+}
+/* maxes notés à la main + planning de la semaine */
+function planCtx() {
+  const db = D(), out = {};
+  if (db.maxes && db.maxes.length) out.maxes_notes = db.maxes.slice(-15).map(m => { const e = J.exById(m.ex); return new Date(m.t).toISOString().slice(0, 10) + ' · ' + e.name + ' : ' + (m.d ? m.d + ' s' : (m.w ? (e.type === 'bw' ? '+' : '') + m.w + ' kg × ' : '') + (m.r || 0) + ' reps'); });
+  const P = J.plan;
+  if (P && db.plan) { const W = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+    const w = db.plan.week.map((L, i) => L.map(P.lab).filter(Boolean).length ? W[i] + ' : ' + L.map(P.lab).filter(Boolean).map(x => x.n).join(' + ') : '').filter(Boolean);
+    if (w.length) out.semaine_type = w; }
+  return out;
 }
 /* dépenses (pas, sport) des 7 derniers jours, eau du jour, rangs de maîtrise */
 function movesCtx() {

@@ -42,6 +42,7 @@ const P = {
   trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.5c0 2.8 1.2 4.3 3.4 4.6M16.5 6h3c0 2.8-1.2 4.3-3.4 4.6M12 13.5V17M8.5 20.5h7M9.5 20.5c0-2 1-3.5 2.5-3.5s2.5 1.5 2.5 3.5"/>',
   share: '<path d="M12 15V3.8M8 7.5l4-4 4 4M6.5 11H5v9.5h14V11h-1.5"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V4.5h-11v11h4"/>',
+  cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.3 2.3-5.4 3.6-7.6.4 1.6 1.2 2.6 2.2 3.1C11.6 6.8 13 4.4 15.5 3c-.4 2.6.5 4.6 1.8 6.3 1 1.4 1.7 3 1.7 5.1 0 3.9-3 6.6-7 6.6z"/>'
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -60,7 +61,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '11';
+const APP_V = '12';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -118,7 +119,10 @@ function normalize(d) {
   if (s0.accent && !s0.theme) d.settings.theme = s0.accent === 'jaune' ? 'salle' : 'bois';   /* ancien réglage « couleur » */
   delete d.settings.accent;
   if (!THEMES[d.settings.theme]) d.settings.theme = 'bois';
-  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends', 'maxes']) if (!Array.isArray(d[k])) d[k] = [];
+  d.maxes.sort((a, b) => a.t - b.t);
+  const pl = d.plan && typeof d.plan === 'object' ? d.plan : {};
+  d.plan = { week: Array.isArray(pl.week) && pl.week.length === 7 ? pl.week.map(x => (Array.isArray(x) ? x : [])) : [[], [], [], [], [], [], []], one: Array.isArray(pl.one) ? pl.one : [], skip: Array.isArray(pl.skip) ? pl.skip : [], time: /^\d\d:\d\d$/.test(pl.time || '') ? pl.time : '18:00', since: /^\d{4}-\d\d-\d\d$/.test(pl.since || '') ? pl.since : '' };
   for (const k of ['food', 'moves', 'water']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
   if (!d.goal || typeof d.goal !== 'object') d.goal = null;
   if (!d.league || typeof d.league !== 'object' || !d.league.id) d.league = null;
@@ -184,7 +188,11 @@ let prCache = null;
 function prPass() {
   if (prCache && prCache.rev === rev) return prCache;
   const best = {}, last = {}, by = {};
+  /* records notés à la main (db.maxes) : pris en compte à leur date, comme une série */
+  const M = db.maxes; let mi = 0;
+  const feedMax = t => { while (mi < M.length && M[mi].t <= t) { const m = M[mi++]; bump(best[m.ex] || (best[m.ex] = { ...EMPTYB }), m); } };
   for (const s of db.sessions) {
+    feedMax(s.start);
     let count = 0; const flags = [];
     s.items.forEach((it, ii) => {
       const e = exById(it.ex), b = best[it.ex] || (best[it.ex] = { ...EMPTYB });
@@ -197,11 +205,13 @@ function prPass() {
     });
     by[s.id] = { count, flags };
   }
+  feedMax(Infinity);
   return (prCache = { rev, best, last, by });
 }
 function bestBefore(exId, t, excl) {
   const b = { ...EMPTYB };
   for (const s of db.sessions) { if (s.start >= t || s.id === excl) continue; for (const it of s.items) if (it.ex === exId) for (const st of it.sets) if (st.t !== 'w') bump(b, st); }
+  for (const m of db.maxes) if (m.ex === exId && m.t < t) bump(b, m);
   return b;
 }
 function prBase(exId) { const a = db.active; return a && a.editing ? bestBefore(exId, a.start, a.editing) : (prPass().best[exId] || EMPTYB); }
@@ -340,7 +350,8 @@ function vHome() {
   const wk = db.sessions.filter(s => s.start >= ws);
   const days = new Set(wk.map(s => Math.round((dayStart(s.start) - ws) / 864e5)));
   const today = Math.round((dayStart(now) - ws) / 864e5);
-  const week = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return `<div class="${days.has(i) ? 'on' : ''} ${i === today ? 'today' : ''}">${l}<i>${d.getDate()}</i></div>`; }).join('');
+  const plw = window.J2 && window.J2.plan ? window.J2.plan.weekMarks(ws) : [];
+  const week = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return `<div class="${days.has(i) ? 'on' : ''} ${i === today ? 'today' : ''} ${plw[i] ? 'pl' : ''}">${l}<i>${d.getDate()}</i></div>`; }).join('');
   const vt = wk.reduce((x, s) => x + sessVol(s), 0), tt = wk.reduce((x, s) => x + (s.end - s.start) / 1000, 0), st = wk.reduce((x, s) => x + workSets(s), 0);
   const mc = {};
   for (const s of wk) for (const it of s.items) { const m = exById(it.ex).muscle, n = it.sets.filter(x => x.t !== 'w').length; if (m && n) mc[m] = (mc[m] || 0) + n; }
@@ -353,8 +364,10 @@ function vHome() {
   <div class="card">
     <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
     <div class="week">${week}</div>
+    ${hook('homeWeek', ws)}
     ${wk.length ? `<div class="kpis"><div><b>${vol(vt)}</b><span>Volume</span></div><div><b>${st}</b><span>Séries</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>` : ''}
   </div>
+  ${a ? '' : hook('homePlan')}
   ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
   ${hook('homeMid')}
   <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
@@ -719,7 +732,7 @@ let exq = '', exm = 'all', chartM = null;
 function exList() {
   const P = prPass(), L = searchEx(exq, exm);
   if (!L.length) return '<div class="empty"><b>Aucun résultat</b>Crée-le avec le bouton ci-dessous.</div>';
-  return L.map(e => `<button class="xr" data-act="nav" data-to="e/${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}${P.last[e.id] ? ' · ' + ago(P.last[e.id]) : ''}</span></div><span class="ar">${ic('right')}</span></button>`).join('');
+  return L.map(e => `<button class="xr" data-act="nav" data-to="e/${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}${P.last[e.id] ? ' · ' + ago(P.last[e.id]) : ''}</span></div>${hook('exBadge', e.id)}<span class="ar">${ic('right')}</span></button>`).join('');
 }
 function vExercises() {
   return `${suiviHead('ex', `<span class="pill">${db.exercises.length} exercices</span>`)}
@@ -745,15 +758,22 @@ function vExercise(id) {
     : [['1RM estimé', b.e1 ? fk(Math.round(b.e1 * 2) / 2) + ' kg' : '–'], ['Charge max', b.w ? fk(b.w) + ' kg' : '–'], ['Meilleur volume', b.vol ? vol(b.vol) : '–'], ['Séances', hist.length]];
   const opts = e.type === 'dur' ? ['d'] : e.type === 'bw' ? ['r', 'w'] : ['e1', 'w', 'vol'];
   if (!opts.includes(chartM)) chartM = opts[0];
-  const pts = hist.map(h => ({ t: h.s.start, v: METRICS[chartM].v(e, h.it.sets.filter(x => x.t !== 'w')) })).filter(p => p.v > 0).slice(-40);
+  const mx = db.maxes.filter(m => m.ex === id);
+  const pts = hist.map(h => ({ t: h.s.start, v: METRICS[chartM].v(e, h.it.sets.filter(x => x.t !== 'w')) }))
+    .concat(chartM === 'vol' ? [] : mx.map(m => ({ t: m.t, v: METRICS[chartM].v(e, [m]), m: true })))
+    .filter(p => p.v > 0).sort((a, b) => a.t - b.t).slice(-40);
   if (pts.length >= 2) after.push(() => drawChart($('#chart'), pts, METRICS[chartM].f));
   const lab = k => k === 'w' && e.type === 'bw' ? 'Lest' : METRICS[k].s;
   return `<div class="topbar"><button class="back" data-act="back">${ic('left')}Retour</button>${db.active && !db.active.editing ? `<button class="ghost" data-act="addToWk" data-id="${id}">+ À la séance</button>` : ''}</div>
   <div class="lrow"><span class="lb">${M[e.muscle] || ''}</span><span class="lb">${EQ[e.equip] || ''}</span></div>
   <h1 class="h1" style="margin:12px 0 18px">${esc(e.name)}</h1>
   <div class="recs">${recs.map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
+  <button class="btn wide lt mxb" data-act="mxAdd" data-id="${id}">${e.type === 'dur' ? 'Noter mon temps max' : e.type === 'bw' ? 'Noter mes reps max' : 'Noter un max'}</button>
+  ${hook('exRank', id)}
   ${pts.length >= 2 ? `<div class="sec"><span class="lb ink">Progression</span>${opts.length > 1 ? `<div class="seg">${opts.map(k => `<button class="${k === chartM ? 'on' : ''}" data-act="chartM" data-m="${k}">${lab(k)}</button>`).join('')}</div>` : ''}</div><div class="card chart" id="chart"></div>`
-    : hist.length ? '' : '<div class="card empty" style="margin-top:12px"><b>Pas encore fait</b>La courbe de progression apparaîtra après 2 séances.</div>'}
+    : hist.length || mx.length ? '' : '<div class="card empty" style="margin-top:12px"><b>Pas encore fait</b>La courbe de progression apparaît après 2 séances ou 2 maxes notés.</div>'}
+  ${mx.length ? `<div class="sec"><span class="lb ink">Maxes notés</span><span class="dim" style="font-size:13px">${plural(mx.length, 'relevé')}</span></div>
+  <div class="card mxl">${mx.slice().reverse().map(m => `<button class="mxr" data-act="mxEdit" data-mid="${m.id}"><span class="d">${esc(DF.day.format(m.t))}</span><span class="t"><b>${esc(mxTxt(m, e))}</b>${m.note ? `<span>${esc(m.note)}</span>` : ''}</span>${ic('edit')}</button>`).join('')}</div>` : ''}
   <div class="sec"><span class="lb ink">Réglages</span></div>
   <div class="card" style="padding:0">
     <button class="srow2" data-act="exRest" data-id="${id}"><div class="t"><b>Temps de repos</b><span>Lancé à chaque série validée</span></div><span class="v">${restLabel(e.rest ?? db.settings.rest)}${e.rest == null ? ' · défaut' : ''}</span></button>
@@ -775,14 +795,53 @@ function drawChart(el, pts, fmt) {
   const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
   const best = pts.reduce((m, p) => p.v > m.v ? p : m, pts[0]), last = pts[pts.length - 1], first = pts[0];
   const diff = last.v - first.v;
-  el.innerHTML = `<div class="lrow" style="margin-bottom:10px;align-items:baseline"><span><b class="big">${fmt(last.v)}</b> <span class="dim" style="font-size:12.5px">dernière séance</span></span><span class="dim" style="font-size:12.5px">${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff))} depuis le début</span></div>
+  el.innerHTML = `<div class="lrow" style="margin-bottom:10px;align-items:baseline"><span><b class="big">${fmt(last.v)}</b> <span class="dim" style="font-size:12.5px">${last.m ? 'dernier max noté' : 'dernière séance'}</span></span><span class="dim" style="font-size:12.5px">${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff))} depuis le début</span></div>
   <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe de progression">
     <path class="ar" d="${d} L${X(last.t).toFixed(1)} ${H - pb} L${X(x0).toFixed(1)} ${H - pb} Z"/>
     <line class="base" x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}"/>
     <path class="ln" d="${d}"/>
-    ${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p === best ? 5 : 3}" class="pt${p === best ? ' b' : ''}"/>`).join('')}
+    ${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p === best ? 5 : p.m ? 4 : 3}" class="pt${p === best ? ' b' : ''}${p.m ? ' m' : ''}"/>`).join('')}
     <text class="ax" x="${pl}" y="${H - 7}">${DF.short.format(x0)}</text><text class="ax" x="${W - pr}" y="${H - 7}" text-anchor="end">${DF.short.format(last.t)}</text>
-  </svg>`;
+  </svg>${pts.some(p => p.m) ? '<p class="chart-k"><i class="s"></i>séance <i class="m"></i>max noté</p>' : ''}`;
+}
+/* ---------- maxes notés à la main (Suivi › Exercices) ---------- */
+function mxTxt(m, e) {
+  if (e.type === 'dur') return clock(m.d || 0) + ' tenues';
+  if (e.type === 'bw') return (m.w ? `+${fk(m.w)} kg × ${m.r}` : `${m.r} reps d’affilée`);
+  return m.r > 1 ? `${fk(m.w)} kg × ${m.r} · 1RM ≈ ${fk(Math.round(e1rm(m.w, m.r) * 2) / 2)} kg` : `${fk(m.w)} kg (charge max)`;
+}
+let mx = null;
+const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+const keyOf = t => { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+function mxSheet() {
+  const e = exById(mx.ex), wr = e.type === 'wr', bw = e.type === 'bw';
+  const num = (id, lab, val, ph, mode = 'decimal') => `<label class="mxf"><span>${lab}</span><input class="inp" id="${id}" type="text" inputmode="${mode}" value="${val ?? ''}" placeholder="${ph}" data-in="mx" autocomplete="off"></label>`;
+  openSheet(`<div class="sh"><b class="h2">${mx.id ? 'Modifier le max' : 'Noter un max'}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <p class="tx">${esc(e.name)}</p>
+    ${wr ? `<div class="seg segw" style="margin-top:0"><button class="${mx.mode === 'w' ? 'on' : ''}" data-act="mxMode" data-v="w">Charge max</button><button class="${mx.mode === 'r' ? 'on' : ''}" data-act="mxMode" data-v="r">Reps à un poids</button></div>
+      <div class="mxg">${num('mxw', mx.mode === 'w' ? 'Charge max (1 rép)' : 'Poids', mx.w ? String(mx.w).replace('.', ',') : '', 'kg')}${mx.mode === 'r' ? num('mxr', 'Reps d’affilée', mx.r > 1 ? mx.r : '', 'ex. 8', 'numeric') : ''}</div>`
+    : bw ? `<div class="mxg">${num('mxr', 'Reps d’affilée', mx.r || '', 'ex. 12', 'numeric')}${num('mxw', 'Lest (facultatif)', mx.w ? String(mx.w).replace('.', ',') : '', 'kg')}</div>`
+    : `<div class="mxg">${num('mxd', 'Temps tenu', mx.d ? clock(mx.d) : '', 'ex. 1:30 ou 45', 'text')}</div>`}
+    <p class="mxp" id="mxp">${mxPrev()}</p>
+    <div class="mxg"><label class="mxf"><span>Date</span><input class="inp" id="mxdate" type="date" value="${mx.day}" max="${todayKey()}"></label><label class="mxf"><span>Note</span><input class="inp" id="mxnote" type="text" maxlength="60" value="${esc(mx.note || '')}" placeholder="facultatif" autocomplete="off"></label></div>
+    <div class="btns2">${mx.id ? '<button class="ghost red" data-act="mxDel">Supprimer</button>' : '<button class="ghost" data-act="sheetClose">Annuler</button>'}<button class="btn plain" data-act="mxSave">Enregistrer</button></div>`, 'top');
+}
+const pnum = v => { const x = parseFloat(String(v ?? '').replace(',', '.').replace(/\s/g, '')); return isFinite(x) ? x : null; };
+const psec = v => { const s = String(v || '').trim(); if (!s) return null; const m = s.match(/^(\d+)\s*[:'m]\s*(\d{1,2})/); if (m) return +m[1] * 60 + +m[2]; const x = pnum(s); return x > 0 ? Math.round(x) : null; };
+function mxRead() {
+  const g = id => { const el = $('#' + id); return el ? el.value : null; };
+  const e = exById(mx.ex);
+  if (e.type === 'dur') mx.d = psec(g('mxd')) || 0;
+  else { const w = pnum(g('mxw')); mx.w = w > 0 ? Math.round(w * 100) / 100 : 0; mx.r = e.type === 'wr' && mx.mode === 'w' ? 1 : Math.round(pnum(g('mxr')) || 0); }
+}
+function mxPrev() {
+  const e = exById(mx.ex), R = window.J2 && J2.ranks;
+  let txt = '';
+  if (e.type === 'wr') { if (!(mx.w > 0) || !(mx.r >= 1)) return 'Indique ta charge.'; const v = mx.r === 1 ? mx.w : mx.w * (1 + Math.min(mx.r, 12) / 30); txt = `1RM estimé ≈ <b>${fk(Math.round(v * 2) / 2)} kg</b>`; }
+  else if (e.type === 'bw') { if (!(mx.r >= 1)) return 'Indique tes reps.'; txt = `<b>${mx.r} reps</b>${mx.w ? ` avec +${fk(mx.w)} kg` : ''}`; }
+  else { if (!(mx.d > 0)) return 'Indique le temps (ex. 1:30).'; txt = `<b>${clock(mx.d)}</b> tenues`; }
+  const b = prBase(mx.ex), better = e.type === 'dur' ? mx.d > b.d : e.type === 'bw' ? (mx.w ? e1rm(mx.w, mx.r) > b.e1 : mx.r > b.r) : e1rm(mx.w, mx.r) > b.e1 + 1e-9;
+  return txt + (b.n ? (better ? ' · <span class="up">nouveau record</span>' : '') : '');
 }
 
 /* ---------- routines ---------- */
@@ -1025,6 +1084,34 @@ const A = {
   exm: el => { exm = el.dataset.m; render(); },
   chartM: el => { chartM = el.dataset.m; render(); },
   newEx2: async () => { const id = await exForm(exq); if (id) go('e/' + id); },
+  mxAdd: el => { const e = exById(el.dataset.id); mx = { ex: e.id, id: '', mode: 'w', w: 0, r: e.type === 'wr' ? 1 : 0, d: 0, day: todayKey(), note: '' }; mxSheet(); const i = $(e.type === 'dur' ? '#mxd' : e.type === 'bw' ? '#mxr' : '#mxw'); if (i) i.focus(); },
+  mxEdit: el => { const m = db.maxes.find(x => x.id === el.dataset.mid); if (!m) return; mx = { ...m, mode: m.r > 1 ? 'r' : 'w', day: keyOf(m.t) }; mxSheet(); },
+  mxMode: el => { mxRead(); mx.mode = el.dataset.v; if (mx.mode === 'r' && mx.r < 2) mx.r = 0; mxSheet(); const i = $(mx.mode === 'r' ? '#mxr' : '#mxw'); if (i) i.focus(); },
+  mxSave: () => {
+    mxRead();
+    const e = exById(mx.ex);
+    if (e.type === 'wr' && !(mx.w > 0 && mx.w <= 600)) { toast('Indique la charge (kg)'); return; }
+    if (e.type === 'wr' && !(mx.r >= 1 && mx.r <= 100)) { toast('Indique le nombre de reps'); return; }
+    if (e.type === 'bw' && !(mx.r >= 1 && mx.r <= 500)) { toast('Indique tes reps'); return; }
+    if (e.type === 'dur' && !(mx.d > 0 && mx.d <= 10800)) { toast('Indique le temps (ex. 1:30)'); return; }
+    const dv = ($('#mxdate') || {}).value || todayKey(), note = (($('#mxnote') || {}).value || '').trim().slice(0, 60);
+    const [y, mo, d] = dv.split('-').map(Number), now = new Date();
+    let t = dv === todayKey() ? Date.now() : new Date(y, mo - 1, d, 12).getTime();
+    if (!(t > 0) || t > Date.now()) t = Date.now();
+    const rec = { id: mx.id || uid(), ex: mx.ex, t };
+    if (e.type === 'dur') rec.d = mx.d; else { rec.r = mx.r; if (mx.w) rec.w = mx.w; }
+    if (note) rec.note = note;
+    const i = db.maxes.findIndex(x => x.id === rec.id);
+    if (i >= 0) db.maxes[i] = rec; else db.maxes.push(rec);
+    db.maxes.sort((a, b) => a.t - b.t);
+    const edit = !!mx.id; mx = null; rev++; save(true); closeSheet(); render();
+    toast(edit ? 'Max modifié' : 'Max noté 💪');
+    hook('maxSaved', rec);
+  },
+  mxDel: async () => {
+    const id = mx.id; if (!await ask('Supprimer ce max ?', '', 'Supprimer', true)) { mxSheet(); return; }
+    db.maxes = db.maxes.filter(x => x.id !== id); mx = null; rev++; save(true); render();
+  },
   addToWk: el => { db.active.items.push(newItem(el.dataset.id)); save(true); toast('Ajouté à la séance'); go('wk'); },
   exRest: async el => {
     const e = exById(el.dataset.id);
@@ -1094,6 +1181,7 @@ document.addEventListener('input', ev => {
   else if (k === 'pkq') { pk.q = t.value; pkRender(); }
   else if (k === 'rname' && draft) draft.name = t.value;
   else if (k === 'reps' && draft) draft.items[+t.dataset.i].reps = t.value;
+  else if (k === 'mx' && mx) { mxRead(); const p = $('#mxp'); if (p) p.innerHTML = mxPrev(); }
   else hook('input', k, t);
 });
 document.addEventListener('keydown', ev => {

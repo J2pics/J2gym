@@ -5,9 +5,10 @@
    - Poids du corps : répétitions max, lest (1RM ajouté / poids de corps), figures tenues (front lever, planche…).
    - Cardio : 5 km estimé (Riegel), vitesse vélo, allure natation / rameur, minutes de cardio par semaine, pas par jour.
    - Régularité : jours actifs par semaine (séances + sport ≥ 20 min) sur 8 semaines.
-   Chaque maîtrise = ton meilleur mouvement ; Général = moyenne de tes 3 meilleures maîtrises.
+   Chaque exercice a son rang (standards.js) ; Force et Poids du corps = moyenne des 3 meilleurs exercices,
+   Cardio = meilleure perf, Général = moyenne des 3 meilleures maîtrises.
    Classement : web app Apps Script « J2shape classement (amis) » (Desktop\J2gym-classement) ; seuls le pseudo,
-   les 5 scores et 4 records courts sont publiés, lisibles par qui a le code ami. */
+   les 5 scores, 4 records courts et le rang + record de chaque exercice sont publiés, lisibles par qui a le code ami. */
 (() => {
 'use strict';
 const J = window.J2;
@@ -24,7 +25,6 @@ const CATS = [['g', 'Général'], ['f', 'Force'], ['p', 'Poids du corps'], ['c',
 const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
 const codeTxt = c => c.slice(0, 4) + '-' + c.slice(4);
 const r1 = v => Math.round(v * 10) / 10;
-const kg25 = v => Math.round(v / 2.5) * 2.5;
 const mmss = min => { const s = Math.round(min * 60); return Math.floor(s / 60) + ':' + J.pad2(s % 60); };
 
 /* courbe par morceaux : [[valeur, score], …] croissante ; sous le 1er point → 0 */
@@ -49,39 +49,18 @@ const bwMul = () => { const k = bw(); return k ? Math.min(1.2, Math.max(0.85, Ma
 const ageNow = () => (J.nutr && J.nutr.ageNow ? J.nutr.ageNow() : null);
 
 /* ---------- barèmes ---------- */
-/* Force : [nom, abréviation, seuils Gold → French Monster (homme 75 kg, 1RM en kg), facteur femme] */
-const LIFTS = {
-  bench: ['Développé couché', 'DC', [50, 65, 80, 100, 125, 150], 0.52],
-  squat: ['Squat', 'Squat', [60, 80, 100, 130, 160, 200], 0.62],
-  deadlift: ['Soulevé de terre', 'SDT', [70, 100, 125, 160, 200, 240], 0.62],
-  ohp: ['Développé militaire', 'Militaire', [30, 40, 50, 65, 80, 95], 0.57],
-  row: ['Rowing barre', 'Rowing', [40, 50, 62, 78, 98, 118], 0.53],
-  'front-squat': ['Front squat', 'Front squat', [50, 65, 82, 105, 130, 165], 0.62],
-  'hip-thrust': ['Hip thrust', 'Hip thrust', [60, 100, 135, 175, 220, 270], 0.78]
-};
-const liftPts = id => { const [, , m, f] = LIFTS[id], k = (fem() ? f : 1) * bwMul(); return [[0, 1], ...m.map((v, i) => [kg25(v * k), i + 2])]; };
-/* Poids du corps : répétitions max (seuils homme ; femme × f), lest = 1RM ajouté / poids de corps */
-const BWX = {
-  pullup: { l: 'Tractions', u: 'traction', pts: [[1, 1], [3, 2], [8, 3], [12, 4], [17, 5], [23, 6], [30, 7]], f: 0.45, lest: [[0.1, 4], [0.2, 4.5], [0.4, 5], [0.65, 6], [0.9, 7]] },
-  chinup: { l: 'Tractions supination', u: 'traction supination', pts: [[1, 1], [4, 2], [9, 3], [13, 4], [18, 5], [25, 6], [32, 7]], f: 0.45, lest: [[0.12, 4], [0.25, 4.5], [0.45, 5], [0.7, 6], [1, 7]] },
-  dips: { l: 'Dips', u: 'dip', pts: [[1, 1], [5, 2], [12, 3], [20, 4], [28, 5], [38, 6], [50, 7]], f: 0.5, lest: [[0.15, 4], [0.3, 4.5], [0.55, 5], [0.85, 6], [1.15, 7]] },
-  'dips-chest': { l: 'Dips buste penché', u: 'dip', pts: [[1, 1], [5, 2], [12, 3], [20, 4], [28, 5], [38, 6], [50, 7]], f: 0.5, lest: [[0.15, 4], [0.3, 4.5], [0.55, 5], [0.85, 6], [1.15, 7]] },
-  pushup: { l: 'Pompes', u: 'pompe', pts: [[1, 1], [10, 2], [25, 3], [40, 4], [55, 5], [70, 6], [90, 7]], f: 0.5 },
-  'muscle-up-band': { l: 'Muscle-up assisté', u: 'muscle-up assisté', pts: [[1, 3], [5, 3.5], [10, 3.8]], f: 1, cap: 'Prochain palier : le muscle-up sans élastique (Émeraude).' },
-  'muscle-up': { l: 'Muscle-up', u: 'muscle-up', pts: [[1, 4.5], [3, 5], [8, 6], [15, 7]], f: 0.6 },
-  hspu: { l: 'Pompes en équilibre', u: 'HSPU', pl: 'HSPU', pts: [[1, 4], [5, 5], [10, 6], [20, 7]], f: 0.6 },
-  pistol: { l: 'Pistol squat', u: 'pistol', pts: [[1, 3], [5, 4], [12, 5], [25, 6]], f: 1, cap: 'Barème plafonné à Triple Monstre.' },
-  nordic: { l: 'Nordic curl', u: 'nordic', pts: [[1, 4], [5, 5], [10, 6]], f: 1, cap: 'Barème plafonné à Triple Monstre.' }
-};
-const repPts = id => { const X = BWX[id], f = fem() ? X.f : 1; return X.pts.map(([v, s]) => [v * f, s]); };
-/* figures tenues (secondes) */
-const HOLDS = {
-  'front-lever': { l: 'Front lever', pts: [[1, 5], [5, 6], [12, 7]] },
-  planche: { l: 'Planche', pts: [[1, 6], [3, 6.5], [8, 7]] },
-  handstand: { l: 'Équilibre sur les mains', pts: [[5, 3], [15, 4], [30, 5], [60, 6], [120, 7]] },
-  'l-sit': { l: 'L-sit', pts: [[5, 2], [10, 3], [20, 4], [30, 5], [45, 6], [60, 7]] },
-  plank: { l: 'Gainage', pts: [[30, 1], [60, 2], [120, 3], [180, 4], [300, 4.5]], cap: 'Le gainage s’arrête à Émeraude : tente le L-sit.' }
-};
+/* chaque exercice : standards.js (J2_STD) ; exercices perso : barème estimé (J2_STD_FALLBACK) */
+const STDS = window.J2_STD || {};
+const stdOf = e => (e ? STDS[e.id] || (e.custom && window.J2_STD_FALLBACK ? window.J2_STD_FALLBACK(e) : null) : null);
+const r05 = v => (v >= 40 ? Math.round(v / 2.5) * 2.5 : Math.round(v * 2) / 2);
+function ptsOf(S) {
+  if (S.k === 'w') { const k = (fem() ? S.f || 0.55 : 1) * bwMul(); return [[0, 1], ...S.t.map((v, i) => [r05(v * k), i + 2])]; }
+  if (S.k === 'r') { const f = fem() ? S.f || 1 : 1; return S.pts.map(([v, s]) => [v * f, s]); }
+  return S.pts;
+}
+const SHORT = { bench: 'DC', 'db-bench': 'DC haltères', incline: 'DC incliné', 'db-incline': 'Incliné haltères', decline: 'DC décliné', 'smith-bench': 'DC guidé', deadlift: 'SDT', ohp: 'Militaire', 'db-ohp': 'Dév. épaules haltères', cgbp: 'DC serré', rdl: 'SDT roumain', 'db-rdl': 'Roumain haltères', 'leg-press': 'Presse', 'lat-pull': 'Tirage vertical', 'lat-pull-close': 'Tirage serré', 'cable-row': 'Tirage horizontal', 'shoulder-press': 'Dév. épaules machine' };
+const shortN = e => SHORT[e.id] || e.name;
+const secTxt = d => (d < 60 ? `${fk(d)} s` : J.clock(d) + ' min');
 /* cardio (homme ; femme ÷ f) */
 const RUN = [[0.01, 1], [8.57, 2], [10, 3], [11.32, 4], [13.04, 5], [15, 6], [17.14, 7]];      /* km/h sur 5 km : 35:00, 30:00, 26:30, 23:00, 20:00, 17:30 */
 const BIKE = [[0.01, 1], [18, 2], [22, 3], [25, 4], [28, 5], [31, 6], [35, 7]];                /* km/h, sorties de 15 km et plus */
@@ -94,29 +73,42 @@ const CARDIO_K = new Set(['course', 'velo', 'velo-app', 'natation', 'rameur', 'e
 const fDiv = (pts, f) => pts.map(([v, s]) => [v / f, s]);
 
 /* ---------- calcul ---------- */
-function pass() {
-  const L = {}, B = {}, H = {}, kg = bw() || bwRef();
-  for (const s of D().sessions) for (const it of s.items || []) {
-    const id = it.ex;
-    if (LIFTS[id]) {
-      for (const st of it.sets) {
-        if (st.t === 'w' || !(st.w > 0) || !(st.r >= 1) || st.r > 12 || st.w > 500) continue;
-        const e = st.r === 1 ? st.w : st.w * (1 + st.r / 30);
-        if (!L[id] || e > L[id].e) L[id] = { e, w: st.w, r: st.r, t: s.start };
-      }
-    } else if (BWX[id]) {
-      for (const st of it.sets) {
-        if (st.t === 'w' || !(st.r >= 1) || st.r > 300) continue;
-        const b = B[id] || (B[id] = { r: 0, rt: 0, x: 0, xw: 0, xr: 0, xt: 0 });
-        if (st.r > b.r) { b.r = st.r; b.rt = s.start; }
-        const add = st.w > 0 && st.w <= 200 ? st.w : 0;
-        if (add && st.r <= 12) { const x = ((kg + add) * (st.r === 1 ? 1 : 1 + st.r / 30) - kg) / kg; if (x > b.x) { b.x = x; b.xw = add; b.xr = st.r; b.xt = s.start; } }
-      }
-    } else if (HOLDS[id]) {
-      for (const st of it.sets) { if (st.t === 'w' || !(st.d > 0) || st.d > 3600) continue; if (!H[id] || st.d > H[id].d) H[id] = { d: st.d, t: s.start }; }
+/* meilleure perf de chaque exercice : séances + records notés à la main (db.maxes) */
+function exPass() {
+  const A = {}, kg = bw() || bwRef();
+  const feed = (id, st, t, man) => {
+    const e = D().exercises.find(x => x.id === id), S = stdOf(e); if (!S) return;
+    const b = A[id] || (A[id] = { e, S, e1: 0, w: 0, r: 0, rt: 0, x: 0, xw: 0, xr: 0, xt: 0, d: 0, t: 0, man: false });
+    if (S.k === 'w') {
+      if (!(st.w > 0) || !(st.r >= 1) || st.w > 600 || st.r > 100) return;
+      const v = st.r === 1 ? st.w : st.w * (1 + Math.min(st.r, 12) / 30);
+      if (v > b.e1) Object.assign(b, { e1: v, w: st.w, r: st.r, t, man });
+    } else if (S.k === 'r') {
+      if (!(st.r >= 1) || st.r > 500) return;
+      if (st.r > b.r) Object.assign(b, { r: st.r, rt: t, man });
+      const add = st.w > 0 && st.w <= 200 ? st.w : 0;
+      if (add && S.lest && st.r <= 12) { const x = ((kg + add) * (st.r === 1 ? 1 : 1 + st.r / 30) - kg) / kg; if (x > b.x) Object.assign(b, { x, xw: add, xr: st.r, xt: t }); }
+    } else if (st.d > 0 && st.d <= 10800 && st.d > b.d) Object.assign(b, { d: st.d, t, man });
+  };
+  for (const s of D().sessions) for (const it of s.items || []) for (const st of it.sets || []) if (st.t !== 'w') feed(it.ex, st, s.start, false);
+  for (const m of D().maxes || []) feed(m.ex, m, m.t, true);
+  const out = [];
+  for (const [id, b] of Object.entries(A)) {
+    const { e, S } = b, pts = ptsOf(S), base = { id, e, name: e.name, muscle: e.muscle, kind: S.k, pts, cap: S.cap || '', est: !!S.est, note: S.note || '', man: b.man };
+    if (S.k === 'w' && b.e1) {
+      const e1 = Math.round(b.e1);
+      out.push({ ...base, sc: pw(pts, b.e1), val: b.e1, vtxt: `1RM ≈ ${fk(e1)} kg`, sub: (b.r > 1 ? `${fk(b.w)} kg × ${b.r}` : 'charge max') + (S.note ? ' · ' + S.note : ''), hl: `${shortN(e)} ≈ ${fk(e1)} kg`, code: String(e1), fmt: v => `${fk(r05(v))} kg`, t: b.t });
+    } else if (S.k === 'r' && b.r) {
+      let it = { ...base, sc: pw(pts, b.r), val: b.r, vtxt: `${b.r} rep${b.r > 1 ? 's' : ''}`, sub: 'max d’affilée', hl: `${shortN(e)} : ${b.r} reps`, fmt: v => `${Math.max(1, Math.ceil(v))} reps`, t: b.rt };
+      it.code = String(b.r) + (b.x > 0 ? `+${fk(b.xw).replace(',', '.')}x${b.xr}` : '');
+      if (S.lest && b.x > 0) { const s2 = pw(S.lest, b.x); if (s2 > it.sc) { const kgx = bw() || bwRef();
+        it = { ...it, sc: s2, pts: S.lest, vtxt: `+${fk(b.xw)} kg × ${b.xr}`, sub: `lesté · 1RM ≈ +${fk(Math.round(b.x * kgx))} kg`, hl: `${shortN(e)} +${fk(b.xw)} kg × ${b.xr}`, fmt: v => `1RM lesté +${fk(Math.round(v * kgx))} kg`, cap: '', t: b.xt }; } }
+      out.push(it);
+    } else if (S.k === 'd' && b.d) {
+      out.push({ ...base, sc: pw(pts, b.d), val: b.d, vtxt: `${secTxt(b.d)} tenues`, sub: '', hl: `${shortN(e)} ${secTxt(b.d)}`, code: String(Math.round(b.d)), fmt: v => secTxt(Math.ceil(v)), t: b.t });
     }
   }
-  return { L, B, H };
+  return out.filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
 }
 function cardioItems() {
   const M = J.moves; if (!M) return [];
@@ -134,22 +126,22 @@ function cardioItems() {
     if (!best[k] || sc > best[k].sc) best[k] = { sc, val, a };
   }
   if (best.course) { const { sc, val, a } = best.course, pts = f ? fDiv(RUN, 1.12) : RUN;
-    out.push({ id: 'run', name: 'Course à pied', sc, pts, txt: `${fk(r1(a.km))} km en ${mmss(a.min)}`, sub: a.km === 5 ? '' : `5 km estimé : ${mmss(5 / val * 60)}`, hl: `5 km en ${mmss(5 / val * 60)}`, fmt: v => `5 km en ${mmss(5 / v * 60)}` }); }
+    out.push({ id: 'run', name: 'Course à pied', sc, pts, vtxt: `${fk(r1(a.km))} km en ${mmss(a.min)}`, sub: a.km === 5 ? '' : `5 km estimé : ${mmss(5 / val * 60)}`, hl: `5 km en ${mmss(5 / val * 60)}`, fmt: v => `5 km en ${mmss(5 / v * 60)}` }); }
   if (best.velo) { const { sc, val, a } = best.velo, pts = f ? fDiv(BIKE, 1.1) : BIKE;
-    out.push({ id: 'bike', name: 'Vélo', sc, pts, txt: `${fk(r1(a.km))} km à ${fk(r1(val))} km/h`, hl: `Vélo ${fk(r1(val))} km/h`, fmt: v => `${fk(r1(v))} km/h sur 15 km ou plus` }); }
+    out.push({ id: 'bike', name: 'Vélo', sc, pts, vtxt: `${fk(r1(a.km))} km à ${fk(r1(val))} km/h`, hl: `Vélo ${fk(r1(val))} km/h`, fmt: v => `${fk(r1(v))} km/h sur 15 km ou plus` }); }
   if (best.natation) { const { sc, val, a } = best.natation, pts = f ? fDiv(SWIM, 1.08) : SWIM;
-    out.push({ id: 'swim', name: 'Natation', sc, pts, txt: `${fk(Math.round(a.km * 1000))} m en ${mmss(a.min)}`, hl: `Nage ${mmss(100 / val)} /100 m`, fmt: v => `${mmss(100 / v)} /100 m` }); }
+    out.push({ id: 'swim', name: 'Natation', sc, pts, vtxt: `${fk(Math.round(a.km * 1000))} m en ${mmss(a.min)}`, hl: `Nage ${mmss(100 / val)} /100 m`, fmt: v => `${mmss(100 / v)} /100 m` }); }
   if (best.rameur) { const { sc, val, a } = best.rameur, pts = f ? fDiv(ROW, 1.12) : ROW;
-    out.push({ id: 'row', name: 'Rameur', sc, pts, txt: `${fk(Math.round(a.km * 1000))} m en ${mmss(a.min)}`, hl: `Rameur ${mmss(500 / val / 60)} /500 m`, fmt: v => `${mmss(500 / v / 60)} /500 m` }); }
+    out.push({ id: 'row', name: 'Rameur', sc, pts, vtxt: `${fk(Math.round(a.km * 1000))} m en ${mmss(a.min)}`, hl: `Rameur ${mmss(500 / val / 60)} /500 m`, fmt: v => `${mmss(500 / v / 60)} /500 m` }); }
   /* volume : minutes de cardio sur 28 jours */
   const from = now - 28 * 864e5, first = acts.reduce((m, a) => Math.min(m, J.nutr.fromKey(a.day)), now);
   const weeks = Math.max(1, Math.min(4, (now - Math.max(from, first)) / (7 * 864e5)));
   const mins = acts.filter(a => CARDIO_K.has(a.k) && J.nutr.fromKey(a.day) >= from - 864e5).reduce((n, a) => n + (a.min || 0), 0) / weeks;
-  if (mins >= 1) out.push({ id: 'vol', name: 'Cardio par semaine', sc: pw(VOL, mins), pts: VOL, txt: `${fk(Math.round(mins))} min / semaine`, sub: 'moyenne sur 4 semaines', hl: `${fk(Math.round(mins))} min cardio / sem`, fmt: v => `${fk(Math.ceil(v / 5) * 5)} min / semaine`, cap: 'Le volume s’arrête à Triple Monstre : le dernier rang se gagne à la performance.' });
+  if (mins >= 1) out.push({ id: 'vol', name: 'Cardio par semaine', sc: pw(VOL, mins), pts: VOL, vtxt: `${fk(Math.round(mins))} min / semaine`, sub: 'moyenne sur 4 semaines', hl: `${fk(Math.round(mins))} min cardio / sem`, fmt: v => `${fk(Math.ceil(v / 5) * 5)} min / semaine`, cap: 'Le volume s’arrête à Triple Monstre : le dernier rang se gagne à la performance.' });
   const sd = M.stepDays(14);
   if (sd.length) { const avg = sd.reduce((a, b) => a + b, 0) / sd.length;
-    out.push({ id: 'steps', name: 'Pas par jour', sc: pw(STEPS, avg), pts: STEPS, txt: `${fk(Math.round(avg / 100) * 100)} pas / jour`, sub: `moyenne de ${plural(sd.length, 'jour')} noté${sd.length > 1 ? 's' : ''}`, hl: `${fk(Math.round(avg / 100) * 100)} pas / jour`, fmt: v => `${fk(Math.ceil(v / 500) * 500)} pas / jour`, cap: 'Les pas s’arrêtent à Émeraude : ajoute du sport.' }); }
-  return out;
+    out.push({ id: 'steps', name: 'Pas par jour', sc: pw(STEPS, avg), pts: STEPS, vtxt: `${fk(Math.round(avg / 100) * 100)} pas / jour`, sub: `moyenne de ${plural(sd.length, 'jour')} noté${sd.length > 1 ? 's' : ''}`, hl: `${fk(Math.round(avg / 100) * 100)} pas / jour`, fmt: v => `${fk(Math.ceil(v / 500) * 500)} pas / jour`, cap: 'Les pas s’arrêtent à Émeraude : ajoute du sport.' }); }
+  return out.filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
 }
 function regItem() {
   const now = Date.now(), acts = J.moves ? J.moves.allActs() : [], S = D().sessions;
@@ -160,39 +152,46 @@ function regItem() {
   for (const a of acts) if ((a.min || 0) >= 20 && J.nutr.fromKey(a.day) >= from) days.add(a.day);
   if (!days.size) return null;
   const weeks = Math.max(2, (now - from) / (7 * 864e5)), pw7 = days.size / weeks;
-  return { id: 'reg', name: 'Jours actifs', sc: pw(REG, pw7), pts: REG, txt: `${fk(r1(pw7))} jours / semaine`, sub: `${plural(days.size, 'jour')} actif${days.size > 1 ? 's' : ''} sur ${weeks >= 7.9 ? '8 semaines' : plural(Math.round(weeks * 7), 'jour')}`, hl: `${fk(r1(pw7))} j / sem`, fmt: v => `${fk(r1(v))} jours / semaine` };
+  return { id: 'reg', name: 'Jours actifs', sc: pw(REG, pw7), pts: REG, vtxt: `${fk(r1(pw7))} jours / semaine`, sub: `${plural(days.size, 'jour')} actif${days.size > 1 ? 's' : ''} sur ${weeks >= 7.9 ? '8 semaines' : plural(Math.round(weeks * 7), 'jour')}`, hl: `${fk(r1(pw7))} j / sem`, fmt: v => `${fk(r1(v))} jours / semaine` };
 }
-function items() {
-  const { L, B, H } = pass(), kgTxt = bw() ? fk(bw()) + ' kg' : '';
-  const f = Object.entries(L).map(([id, b]) => { const pts = liftPts(id), e = Math.round(b.e);
-    return { id, name: LIFTS[id][0], sc: pw(pts, b.e), pts, txt: `1RM ≈ ${fk(e)} kg`, sub: b.r > 1 ? `${fk(b.w)} kg × ${b.r}` : 'charge max', hl: `${LIFTS[id][1]} ≈ ${fk(e)} kg`, fmt: v => `${fk(v)} kg`, t: b.t }; });
-  const p = [];
-  for (const [id, b] of Object.entries(B)) {
-    const X = BWX[id], pts = repPts(id), unit = n => X.pl && n > 1 ? X.pl : plural(n, X.u).replace(/^\d+ /, '');
-    let it = { id, name: X.l, sc: pw(pts, b.r), pts, txt: `${b.r} ${unit(b.r)}`, sub: 'max d’affilée', hl: `${b.r} ${unit(b.r)}`, fmt: v => `${Math.ceil(v)} ${unit(Math.ceil(v))}`, cap: X.cap, t: b.rt };
-    if (X.lest && b.x > 0) { const s2 = pw(X.lest, b.x); if (s2 > it.sc) { const kg = bw() || bwRef();
-      it = { id, name: X.l + ' lestées', sc: s2, pts: X.lest, txt: `+${fk(b.xw)} kg × ${b.xr}`, sub: `1RM ≈ +${fk(Math.round(b.x * kg))} kg (${Math.round(b.x * 100)} % du poids de corps)`, hl: `${X.l.split(' ')[0]} +${fk(b.xw)} kg × ${b.xr}`, fmt: v => `1RM +${fk(Math.round(v * kg))} kg`, t: b.xt }; } }
-    p.push(it);
-  }
-  for (const [id, b] of Object.entries(H)) { const X = HOLDS[id];
-    p.push({ id, name: X.l, sc: pw(X.pts, b.d), pts: X.pts, txt: `${fk(b.d)} s tenues`, hl: `${X.l} ${fk(b.d)} s`, fmt: v => `${Math.ceil(v)} s`, cap: X.cap, t: b.t }); }
-  const r = regItem();
-  return { f, p, c: cardioItems(), r: r ? [r] : [], kgTxt };
-}
+const top3 = L => { const a = L.slice(0, 3); return a.length ? a.reduce((n, x) => n + x.sc, 0) / a.length : 0; };
 let memo = null;
 function ranks() {
-  const sig = D().sessions.length + ':' + (D().sessions.length ? D().sessions[D().sessions.length - 1].end : 0) + ':' + JSON.stringify(D().moves).length + ':' + bw() + ':' + fem() + ':' + J.nutr.dkey(Date.now());
+  const Ss = D().sessions, Mx = D().maxes || [];
+  const sig = [Ss.length, Ss.length ? Ss[Ss.length - 1].end : 0, Mx.length, Mx.length ? Mx[Mx.length - 1].t + ':' + Mx[Mx.length - 1].w + ':' + Mx[Mx.length - 1].r : 0, JSON.stringify(D().moves).length, D().exercises.length, bw(), fem(), J.nutr.dkey(Date.now())].join('|');
   if (memo && memo.sig === sig && memo.db === D()) return memo.R;
-  const I = items(), sc = {}, best = {};
-  for (const [m] of MAST) { const L = I[m].slice().sort((a, b) => b.sc - a.sc); I[m] = L; best[m] = L[0] || null; sc[m] = L[0] ? L[0].sc : 0; }
+  const ex = exPass(), reg = regItem();
+  const I = { f: ex.filter(x => x.kind === 'w'), p: ex.filter(x => x.kind !== 'w'), c: cardioItems(), r: reg ? [reg] : [] };
+  const sc = { f: top3(I.f), p: top3(I.p), c: I.c[0] ? I.c[0].sc : 0, r: reg ? reg.sc : 0 }, best = {};
+  for (const [m] of MAST) best[m] = I[m][0] || null;
   const top = [sc.f, sc.p, sc.c, sc.r].sort((a, b) => b - a);
   sc.g = (top[0] + top[1] + top[2]) / 3;
-  const R = { sc, best, I };
+  const mus = {};
+  for (const it of ex) if (it.muscle && (!mus[it.muscle] || it.sc > mus[it.muscle].sc)) mus[it.muscle] = it;
+  const R = { sc, best, I, ex, mus, by: Object.fromEntries(ex.map(x => [x.id, x])) };
   memo = { sig, db: D(), R };
   return R;
 }
 const scArr = R => ['g', 'f', 'p', 'c', 'r'].map(k => Math.round(R.sc[k] * 100) / 100);
 const hlArr = R => MAST.map(([m]) => (R.best[m] ? R.best[m].hl : '').slice(0, 32));
+/* rang + record de chaque exercice de la liste, publié pour comparer avec les amis : « bench:52:105;pullup:40:12+15x6 » */
+function xEnc(R) {
+  let out = '';
+  for (const it of R.ex) { if (!STDS[it.id] || !it.code) continue; const p = `${it.id}:${Math.round(it.sc * 10)}:${it.code}`; if (out.length + p.length + 1 > 690) break; out += (out ? ';' : '') + p; }
+  return out;
+}
+function xDec(s) {
+  const o = {};
+  for (const part of String(s || '').split(';')) { const [id, sc, v] = part.split(':'); if (id && STDS[id] && sc) o[id] = { sc: Math.min(7.99, (+sc || 0) / 10), v: v || '' }; }
+  return o;
+}
+function xTxt(id, v) {
+  const S = STDS[id]; if (!S || !v) return '';
+  if (S.k === 'w') return `1RM ≈ ${fk(+v)} kg`;
+  if (S.k === 'd') return secTxt(+v);
+  const [r, l] = v.split('+'), [lw, lr] = (l || '').split('x');
+  return l && +lw ? `${r} reps · +${fk(+lw)} kg × ${lr}` : `${r} rep${+r > 1 ? 's' : ''}`;
+}
 
 /* ---------- badges ---------- */
 const HEX = 'M20 2.6 35.1 11.3v17.4L20 37.4 4.9 28.7V11.3z', HEXI = 'M20 6.8 31.4 13.4v13.2L20 33.2 8.6 26.6V13.4z';
@@ -251,26 +250,45 @@ function vRang() {
   h += hero(R);
   h += `<div class="rk-grid">${MAST.map(([m, l]) => mCard(m, l, R)).join('')}</div>`;
   h += `<button class="rk-how" data-act="rkHow">${ic('trophy')}<span>Comment marchent les rangs ?</span>${ic('right')}</button>`;
+  h += musBlock(R) + exBlock(R);
   h += friendsBlock(R);
   J.after(() => { refresh(false); schedulePush(800); });
   return h;
+}
+function musBlock(R) {
+  if (!R.ex.length) return '';
+  return `<div class="sec"><span class="lb ink">Par muscle</span></div><div class="rk-mus">${Object.entries(J.M).map(([k, l]) => { const it = R.mus[k], sc = it ? it.sc : 0;
+    return `<button class="tt${tierOf(sc)}" data-act="rkMus" data-m="${k}">${badge(sc, 'b-md')}<b>${l}</b><span>${TN[tierOf(sc)]}</span></button>`; }).join('')}</div>`;
+}
+let exAll = false;
+function exRow(it) {
+  return `<button class="rk-x" data-act="nav" data-to="e/${it.id}">${badge(it.sc)}<span class="t"><b>${esc(it.name)}</b><span>${esc(it.vtxt)}${it.man ? ' · noté' : ''}</span></span><span class="tn">${TN[tierOf(it.sc)]}</span></button>`;
+}
+function exBlock(R) {
+  if (!R.ex.length) return '';
+  const L = exAll ? R.ex : R.ex.slice(0, 6);
+  return `<div class="sec"><span class="lb ink">Tes exercices</span><span class="dim" style="font-size:12.5px">${plural(R.ex.length, 'exercice')} classé${R.ex.length > 1 ? 's' : ''}</span></div>
+  <div class="card rk-xl">${L.map(exRow).join('')}${R.ex.length > 6 ? `<button class="rk-more" data-act="rkAll">${exAll ? 'Moins' : `Voir les ${R.ex.length}`}</button>` : ''}</div>`;
 }
 function friendsBlock(R) {
   const L = D().league, F = D().friends, age = ageNow();
   let h = `<div class="sec"><span class="lb ink">Classement entre amis</span>${age != null && age < 15 ? '' : `<button class="lk" data-act="amiAdd">+ Ami</button>`}</div>`;
   if (age != null && age < 15) return h + `<div class="card empty"><b>À partir de 15 ans</b>Le classement en ligne est réservé aux 15 ans et plus. Tes rangs restent visibles ici.</div>`;
-  if (!L) h += `<div class="card ami-join"><b class="h2">Défie tes potes</b><p>Crée ton code ami, partage-le, et comparez vos rangs. Seuls ton pseudo, tes rangs et tes 4 meilleurs records sont partagés, avec ceux qui ont ton code.</p><button class="btn wide" data-act="amiJoin">Créer mon code ami</button></div>`;
+  if (!L) h += `<div class="card ami-join"><b class="h2">Défie tes potes</b><p>Crée ton code ami, partage-le, et comparez vos rangs, exercice par exercice. Seuls ton pseudo, tes rangs et tes records sont partagés, avec ceux qui ont ton code.</p><button class="btn wide" data-act="amiJoin">Créer mon code ami</button></div>`;
   else if (L.lost) h += `<div class="card ami-join"><b class="h2">Profil en ligne introuvable</b><p>Ton code ${codeTxt(L.id)} n’existe plus (inactif trop longtemps ou supprimé). Crée un nouveau code et renvoie-le à tes amis.</p><button class="btn wide" data-act="amiJoin">Nouveau code ami</button></div>`;
   else h += `<div class="card ami-code"><div class="t"><span class="lb">Ton code ami</span><b class="big">${codeTxt(L.id)}</b><span class="pn">${esc(L.n)} · <button class="lk" data-act="amiName">changer de pseudo</button></span></div>
     <div class="b"><button class="icb f" data-act="amiShare" aria-label="Partager mon code">${ic('share')}</button><button class="icb f" data-act="amiCopy" aria-label="Copier mon code">${ic('copy')}</button></div></div>`;
   if (!F.length) return h + (L && !L.lost ? `<button class="card empty ami-e" data-act="amiAdd"><b>Aucun ami</b>Ajoute le code d’un pote, ou envoie-lui le tien.</button>` : '');
-  h += `<div class="chips ami-cats">${CATS.map(([k, l]) => `<button class="chip ${k === cat ? 'on' : ''}" data-act="amiCat" data-k="${k}">${l}</button>`).join('')}</div>`;
-  h += `<div class="card ami-l" id="amil">${boardRows(R)}</div>`;
+  const xc = cat.startsWith('x:') ? D().exercises.find(e => e.id === cat.slice(2)) : null;
+  h += `<div class="chips ami-cats">${CATS.map(([k, l]) => `<button class="chip ${k === cat ? 'on' : ''}" data-act="amiCat" data-k="${k}">${l}</button>`).join('')}<button class="chip ami-xc ${xc ? 'on' : ''}" data-act="amiExPick">${xc ? esc(xc.name) : 'Par exercice'} ▾</button></div>`;
+  h += `${xc ? `<div class="ami-xh"><span class="lb ink">${esc(xc.name)}</span><button class="lk" data-act="amiExPick">Changer d’exercice</button></div>` : ''}<div class="card ami-l" id="amil">${boardRows(R)}</div>`;
+  J.after(() => { const c = document.querySelector('.ami-cats .chip.on'); if (c && c.parentNode.scrollTo) c.parentNode.scrollTo({ left: c.offsetLeft - 16 }); });
   h += `<p class="src ami-st" id="amist">${stTxt()}</p>`;
   return h;
 }
 function boardRows(R) {
-  const L = D().league, ci = CATS.findIndex(c => c[0] === cat);
+  if (cat.startsWith('x:')) return exBoard(R, cat.slice(2));
+  const L = D().league, ci = Math.max(0, CATS.findIndex(c => c[0] === cat));
   const me = { id: '', n: L && !L.lost ? L.n : 'Toi', r: scArr(R), h: hlArr(R), me: true };
   const rows = [me, ...D().friends.filter(f => !f.gone)].sort((a, b) => ((b.r || [])[ci] || 0) - ((a.r || [])[ci] || 0));
   const gone = D().friends.filter(f => f.gone);
@@ -278,6 +296,19 @@ function boardRows(R) {
   return rows.map((x, i) => { const sc = (x.r || [])[ci] || 0, t = tierOf(sc);
     return `<button class="ami-r ${x.me ? 'me' : ''}" data-act="${x.me ? 'amiMe' : 'amiOpen'}" data-id="${x.id}"><span class="pos">${i + 1}</span>${badge(sc)}<span class="t"><b>${esc(x.n)}${x.me ? '<i>toi</i>' : ''}</b><span>${TN[t]}${sub(x) ? ' · ' + esc(sub(x)) : ''}</span></span><span class="pc">${t ? (t >= 7 ? 'MAX' : pctOf(sc) + ' %') : ''}</span></button>`; }).join('')
     + gone.map(x => `<button class="ami-r gone" data-act="amiOpen" data-id="${x.id}"><span class="pos">–</span>${badge(0)}<span class="t"><b>${esc(x.n)}</b><span>Profil supprimé</span></span><span class="pc"></span></button>`).join('');
+}
+/* classement sur un exercice : rang + record de chacun */
+function exBoard(R, id, lim) {
+  const L = D().league, mine = R.by[id];
+  const rows = [];
+  if (mine) rows.push({ me: true, id: '', n: L && !L.lost ? L.n : 'Toi', sc: mine.sc, v: mine.vtxt });
+  for (const f of D().friends) { if (f.gone) continue; const x = xDec(f.x)[id]; if (x) rows.push({ id: f.id, n: f.n, sc: x.sc, v: xTxt(id, x.v) }); }
+  rows.sort((a, b) => b.sc - a.sc);
+  const missing = D().friends.filter(f => !f.gone && !xDec(f.x)[id]).length;
+  if (!rows.length) return `<p class="ami-none">Personne n’a encore de record sur cet exercice.</p>`;
+  return rows.slice(0, lim || 99).map((x, i) => { const t = tierOf(x.sc);
+    return `<button class="ami-r ${x.me ? 'me' : ''}" data-act="${x.me ? 'nav' : 'amiOpen'}" data-to="e/${id}" data-id="${x.id}"><span class="pos">${i + 1}</span>${badge(x.sc)}<span class="t"><b>${esc(x.n)}${x.me ? '<i>toi</i>' : ''}</b><span>${TN[t]} · ${esc(x.v)}</span></span><span class="pc">${t ? (t >= 7 ? 'MAX' : pctOf(x.sc) + ' %') : ''}</span></button>`; }).join('')
+    + (!lim && (missing || !mine) ? `<p class="ami-none">${!mine ? 'Tu n’as pas encore de record ici. ' : ''}${missing ? `${plural(missing, 'ami')} sans record sur cet exercice.` : ''}</p>` : '');
 }
 function stTxt() {
   if (st.busy) return 'Mise à jour des rangs de tes amis…';
@@ -309,7 +340,7 @@ async function refresh(force) {
     const j = await getIds(F.map(f => f.id));
     if (!j || !j.ok) throw new Error((j && j.error) || 'serveur');
     const by = Object.fromEntries(j.p.map(x => [x.id, x]));
-    for (const f of D().friends) { const x = by[f.id]; if (x) Object.assign(f, { n: x.n, r: x.r, h: x.h, t: x.t, gone: false }); else f.gone = true; }
+    for (const f of D().friends) { const x = by[f.id]; if (x) Object.assign(f, { n: x.n, r: x.r, h: x.h, x: x.x || '', t: x.t, gone: false }); else f.gone = true; }
     st.at = Date.now(); st.err = ''; J.save(true);
   } catch (e) { st.err = navigator.onLine === false ? 'offline' : 'err'; }
   finally { st.busy = false; redrawBoard(); }
@@ -318,7 +349,7 @@ let pushT = 0, pushing = false;
 function schedulePush(delay = 1500) { clearTimeout(pushT); pushT = setTimeout(push, delay); }
 async function push() {
   const L = D().league; if (!L || L.lost || pushing || navigator.onLine === false) return;
-  const R = ranks(), body = { n: L.n, r: scArr(R), h: hlArr(R) }, sig = JSON.stringify(body);
+  const R = ranks(), body = { n: L.n, r: scArr(R), h: hlArr(R), x: xEnc(R) }, sig = JSON.stringify(body);
   if (sig === L.sent) return;
   pushing = true;
   try {
@@ -332,38 +363,65 @@ async function push() {
 /* ---------- feuilles ---------- */
 function detailSheet(m) {
   const R = ranks(), l = MAST.find(x => x[0] === m)[1], sc = R.sc[m], t = tierOf(sc), L = R.I[m];
-  const how = { f: 'Ton rang Force = ton meilleur mouvement à la barre (1RM estimé sur tes séries de 12 reps max)' + (bw() ? `, seuils ajustés à ton poids (${fk(bw())} kg)` : ', seuils pour 75 kg : note ton poids dans Corps') + (fem() ? ', barème femmes.' : '.'),
-    p: 'Ton rang = ta meilleure performance au poids du corps : répétitions d’affilée, lest ou figure tenue.',
-    c: 'Ton rang = ta meilleure performance cardio : course, vélo, natation, rameur (avec la distance), minutes de cardio par semaine ou pas par jour.',
+  const how = { f: 'Moyenne de tes 3 meilleurs exercices avec charge (1RM estimé). Tous les exercices comptent' + (bw() ? `, seuils ajustés à ton poids (${fk(bw())} kg)` : ' : note ton poids dans Corps pour des seuils à ta mesure') + (fem() ? ', barème femmes.' : '.'),
+    p: 'Moyenne de tes 3 meilleurs exercices au poids du corps : répétitions d’affilée, lest ou figure tenue.',
+    c: 'Ta meilleure performance cardio : course, vélo, natation, rameur (avec la distance), minutes de cardio par semaine ou pas par jour.',
     r: 'Jours où tu t’es entraîné (séance de l’app ou sport de 20 min et plus) par semaine, sur les 8 dernières semaines.' }[m];
-  const rows = L.map(it => `<div class="rk-d">${badge(it.sc)}<div class="t"><b>${esc(it.name)}</b><span>${esc(it.txt)}${it.sub ? ' · ' + esc(it.sub) : ''}</span><small>${esc(nextTxt(it))}</small></div><span class="tn">${TN[tierOf(it.sc)]}</span></div>`).join('');
-  let missing = '';
-  if (m === 'f') { const left = Object.keys(LIFTS).filter(id => !L.some(x => x.id === id)).map(id => LIFTS[id][0]); if (left.length) missing = `<p class="tx rk-miss">Comptent aussi : ${esc(left.join(', '))}.</p>`; }
-  if (m === 'p') missing = `<p class="tx rk-miss">Comptent : tractions, dips, pompes, muscle-up (assisté = Diamant), HSPU, pistol squat, nordic curl, front lever, planche, équilibre, L-sit, gainage.</p>`;
-  if (m === 'c') missing = `<p class="tx rk-miss">Note tes sorties avec la distance dans Nutrition › Dépenses.</p><button class="ghost wide" data-act="rkAct">+ Ajouter une activité</button>`;
-  /* barème de référence */
-  const ref = { f: ['bench', 'Repères au développé couché'], p: ['pullup', 'Repères aux tractions'], c: ['run', 'Repères en course (5 km)'], r: ['reg', 'Repères de régularité'] }[m];
-  const refPts = m === 'f' ? liftPts('bench') : m === 'p' ? repPts('pullup') : m === 'c' ? (fem() ? fDiv(RUN, 1.12) : RUN) : REG;
+  const rows = L.map(it => `<${it.e ? `button data-act="nav" data-to="e/${it.id}"` : 'div'} class="rk-d">${badge(it.sc)}<div class="t"><b>${esc(it.name)}</b><span>${esc(it.vtxt)}${it.sub ? ' · ' + esc(it.sub) : ''}</span><small>${esc(nextTxt(it))}</small></div><span class="tn">${TN[tierOf(it.sc)]}</span></${it.e ? 'button' : 'div'}>`).join('');
+  let more = '';
+  if (m === 'f' || m === 'p') more = `<p class="tx rk-miss">${m === 'f' ? 'Chaque exercice a son barème (développé, tirages, curls, presse, mollets…) : ouvre un exercice dans Suivi › Exercices pour voir le sien.' : 'Comptent : tractions, dips, pompes, muscle-up (assisté = Diamant), HSPU, pistol squat, nordic curl, front lever, planche, équilibre, L-sit, gainage, abdos…'}</p>`;
+  if (m === 'c') more = `<p class="tx rk-miss">Note tes sorties avec la distance dans Nutrition › Dépenses.</p><button class="ghost wide" data-act="rkAct">+ Ajouter une activité</button>`;
+  const refPts = m === 'f' ? ptsOf(STDS.bench) : m === 'p' ? ptsOf(STDS.pullup) : m === 'c' ? (fem() ? fDiv(RUN, 1.12) : RUN) : REG;
   const refFmt = m === 'f' ? v => `${fk(v)} kg` : m === 'p' ? v => `${Math.max(1, Math.ceil(v))} traction${Math.ceil(v) > 1 ? 's' : ''}` : m === 'c' ? v => `5 km en ${mmss(5 / v * 60)}` : v => `${fk(r1(v))} jour${v >= 2 ? 's' : ''} / sem`;
-  const table = `<p class="lb grp">${ref[1]}${m === 'f' && bw() ? ` · ${fk(bw())} kg` : ''}</p><div class="rk-t">${[1, 2, 3, 4, 5, 6, 7].map(T => { const v = inv(refPts, T); return `<div class="${T === t ? 'on' : ''}">${badge(T)}<b>${TN[T]}</b><span>${T === 1 ? 'dès la 1re fois' : v != null ? refFmt(v) : '–'}</span></div>`; }).join('')}</div>`;
+  const refT = { f: 'Repères au développé couché', p: 'Repères aux tractions', c: 'Repères en course (5 km)', r: 'Repères de régularité' }[m];
+  const table = `<p class="lb grp">${refT}${m === 'f' && bw() ? ` · ${fk(bw())} kg` : ''}</p>${tierTable(refPts, refFmt, m === 'f' ? R.by.bench : m === 'p' ? R.by.pullup : null)}`;
   J.openSheet(`<div class="sh"><b class="h2">${l}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <div class="rk-sh tt${t}">${badge(sc, 'b-lg')}<div><b class="big">${TN[t]}</b>${t ? `${mBar(sc)}<small>${t < 7 ? pctOf(sc) + ' % vers ' + TN[t + 1] : 'Rang maximum'}</small>` : ''}</div></div>
     <p class="tx">${esc(how)}</p>
-    ${rows ? `<div class="card rk-dl">${rows}</div>` : `<div class="card empty" style="padding:22px 16px"><b>Rien pour l’instant</b>${m === 'c' ? 'Ajoute une course, du vélo, de la natation…' : m === 'r' ? 'Tes séances et ton sport comptent.' : 'Fais une séance avec un de ces mouvements.'}</div>`}
-    ${missing}${table}`);
+    ${rows ? `<div class="card rk-dl">${rows}</div>` : `<div class="card empty" style="padding:22px 16px"><b>Rien pour l’instant</b>${m === 'c' ? 'Ajoute une course, du vélo, de la natation…' : m === 'r' ? 'Tes séances et ton sport comptent.' : 'Fais une séance ou note un max dans Suivi › Exercices.'}</div>`}
+    ${more}${table}`);
+}
+/* tableau des 7 rangs d'un barème */
+function tierTable(pts, fmt, cur) {
+  const ct = cur ? tierOf(cur.sc) : 0;
+  return `<div class="rk-t">${[1, 2, 3, 4, 5, 6, 7].map(T => { const v = inv(pts, T), first = T === 1 && pts[0][1] <= 1;
+    return `<div class="${T === ct ? 'on' : ''}">${badge(T)}<b>${TN[T]}</b><span>${first ? 'dès la 1re fois' : v != null && pts[0][1] <= T ? fmt(v) : T < pts[0][1] ? '—' : 'hors barème'}</span></div>`; }).join('')}</div>`;
+}
+/* barème d'un exercice */
+function stdSheet(id) {
+  const e = D().exercises.find(x => x.id === id), S = stdOf(e); if (!S) return;
+  const R = ranks(), it = R.by[id], pts = ptsOf(S);
+  const fmt = S.k === 'w' ? v => `${fk(r05(v))} kg` : S.k === 'r' ? v => `${Math.max(1, Math.ceil(v))} reps` : v => secTxt(Math.ceil(v));
+  const unit = S.k === 'w' ? `1RM estimé${S.note ? ', ' + S.note : ''}${bw() ? ` · pour ${fk(bw())} kg` : ' · pour 75 kg'}${fem() ? ' · barème femmes' : ''}` : S.k === 'r' ? 'répétitions d’affilée' : 'secondes tenues';
+  J.openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <p class="tx">Barème de cet exercice (${esc(unit)}).${S.est ? ' Exercice perso : barème estimé d’après le muscle et le matériel.' : ''}${it ? ` Toi : <b>${esc(it.vtxt)}</b>.` : ''}</p>
+    ${tierTable(pts, fmt, it)}
+    ${S.lest ? `<p class="lb grp">Lesté (1RM ajouté)</p>${tierTable(S.lest, v => `+${fk(Math.round(v * (bw() || bwRef())))} kg`, null)}` : ''}
+    ${S.cap ? `<p class="src">${esc(S.cap)}</p>` : ''}
+    <p class="src">1RM estimé avec la formule d’Epley (séries jusqu’à 12 reps). Tes records notés à la main comptent aussi.</p>`);
+}
+function musSheet(k) {
+  const R = ranks(), L = R.ex.filter(x => x.muscle === k), done = new Set(L.map(x => x.id));
+  const left = D().exercises.filter(e => e.muscle === k && !done.has(e.id) && stdOf(e)).map(e => e.name);
+  J.openSheet(`<div class="sh"><b class="h2">${esc(J.M[k] || k)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    ${L.length ? `<div class="card rk-dl">${L.map(it => `<button class="rk-d" data-act="nav" data-to="e/${it.id}">${badge(it.sc)}<div class="t"><b>${esc(it.name)}</b><span>${esc(it.vtxt)}</span><small>${esc(nextTxt(it))}</small></div><span class="tn">${TN[tierOf(it.sc)]}</span></button>`).join('')}</div>` : '<p class="tx">Aucun exercice classé pour ce muscle.</p>'}
+    ${left.length ? `<p class="tx rk-miss">Pas encore classés : ${esc(left.join(', '))}.</p>` : ''}`);
 }
 function howSheet() {
   const R = ranks();
   J.openSheet(`<div class="sh"><b class="h2">Les rangs</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
-    <p class="tx">7 rangs, calés sur le niveau moyen des gens en salle : 100 kg au développé couché (pour 75 kg), c’est Monstre ; un muscle-up assisté, c’est Diamant. Chaque maîtrise prend ton meilleur mouvement, le rang général fait la moyenne de tes 3 meilleures maîtrises.</p>
+    <p class="tx">7 rangs, calés sur le niveau moyen des gens en salle : 100 kg au développé couché (pour 75 kg), c’est Monstre ; un muscle-up assisté, c’est Diamant. Chaque exercice a son propre rang. Force et Poids du corps = moyenne de tes 3 meilleurs exercices, Cardio = ta meilleure perf, rang général = moyenne de tes 3 meilleures maîtrises.</p>
     <div class="rk-t big2">${[1, 2, 3, 4, 5, 6, 7].map(T => `<div class="${T === tierOf(R.sc.g) ? 'on' : ''}">${badge(T)}<b>${TN[T]}</b><span>${['Tu as commencé', 'Les bases sont là', 'Solide, au-dessus de la moyenne', 'Très bon niveau de salle', 'Ce qu’on remarque à la salle', 'Niveau compétition régionale', 'Élite. Rien à ajouter.'][T - 1]}</span></div>`).join('')}</div>
-    <p class="src">Les seuils de force s’ajustent à ton poids de corps et au sexe indiqué dans ton profil. Le 1RM est estimé (Epley) sur tes séries de 12 répétitions max. Les rangs se calculent sur ton téléphone ; seul ce qui sert au classement est envoyé si tu crées un code ami.</p>`);
+    <p class="src">Les seuils de force s’ajustent à ton poids de corps et au sexe indiqué dans ton profil. Le 1RM est estimé (Epley, séries jusqu’à 12 reps) ; tes records notés à la main dans Suivi › Exercices comptent aussi. Les rangs se calculent sur ton téléphone ; seul ce qui sert au classement est envoyé si tu crées un code ami.</p>`);
 }
 function friendSheet(f) {
   const r = f.r || [0, 0, 0, 0, 0], h = f.h || [];
   J.openSheet(`<div class="sh"><b class="h2">${esc(f.n)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     ${f.gone ? '<p class="tx">Ce profil n’existe plus (supprimé ou inactif depuis plus d’un an).</p>' : `<div class="rk-sh">${badge(r[0], 'b-lg')}<div><span class="lb">Rang général</span><b class="big">${TN[tierOf(r[0])]}</b></div></div>
     <div class="card rk-dl">${MAST.map(([m, l], i) => `<div class="rk-d">${badge(r[i + 1])}<div class="t"><b>${l}</b><span>${esc(h[i] || '—')}</span></div><span class="tn">${TN[tierOf(r[i + 1])]}</span></div>`).join('')}</div>
+    ${(() => { const X = Object.entries(xDec(f.x)).sort((a, b) => b[1].sc - a[1].sc), mine = ranks().by;
+      return X.length ? `<p class="lb grp">Ses exercices</p><div class="card rk-dl">${X.map(([id, x]) => { const e = D().exercises.find(q => q.id === id), me = mine[id];
+        return `<button class="rk-d" data-act="amiExGo" data-id="${id}">${badge(x.sc)}<div class="t"><b>${esc(e ? e.name : id)}</b><span>${esc(xTxt(id, x.v))}</span><small>${me ? `Toi : ${esc(me.vtxt)} · ${TN[tierOf(me.sc)]}` : 'Toi : pas encore fait'}</small></div><span class="tn">${TN[tierOf(x.sc)]}</span></button>`; }).join('')}</div>` : ''; })()}
     <p class="src">Code ${codeTxt(f.id)}${f.t ? ` · rangs mis à jour ${esc(J.ago(f.t))}` : ''}</p>`}
     <button class="ghost red wide" data-act="amiDel" data-id="${f.id}" style="margin-top:14px">Retirer de mes amis</button>`);
 }
@@ -372,7 +430,7 @@ function joinSheet() {
   J.openSheet(`<div class="sh"><b class="h2">Ton code ami</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <label class="field-l" for="amin">Pseudo <small>(2 à 20 caractères)</small></label>
     <input class="inp" id="amin" type="text" maxlength="20" value="${esc(L && L.n || '')}" placeholder="ex. Kai_J2" autocomplete="off" enterkeyhint="done">
-    <p class="tx" style="margin-top:12px">Choisis un pseudo, pas ton nom complet. Ce qui est partagé : ton pseudo, tes 5 rangs et tes 4 meilleurs records (ex. « DC ≈ 100 kg »). Rien d’autre : ni poids, ni âge, ni repas. Visible seulement par ceux qui ont ton code ; tu peux tout supprimer quand tu veux.</p>
+    <p class="tx" style="margin-top:12px">Choisis un pseudo, pas ton nom complet. Ce qui est partagé : ton pseudo, tes rangs et ton record sur chaque exercice (ex. « DC ≈ 100 kg »). Rien d’autre : ni poids, ni âge, ni repas. Visible seulement par ceux qui ont ton code ; tu peux tout supprimer quand tu veux.</p>
     <button class="btn wide" data-act="amiCreate" id="amic">Créer mon code</button>`, 'top');
   const i = $('#amin'); if (i) { i.focus(); i.addEventListener('keydown', ev => { if (ev.key === 'Enter') J.A.amiCreate(); }); }
 }
@@ -389,7 +447,7 @@ async function addFriend(code) {
     const j = await getIds([c]);
     const x = j && j.ok && j.p[0];
     if (!x) { J.toast('Aucun profil avec ce code'); return false; }
-    D().friends.push({ id: x.id, n: x.n, r: x.r, h: x.h, t: x.t, at: Date.now() });
+    D().friends.push({ id: x.id, n: x.n, r: x.r, h: x.h, x: x.x || '', t: x.t, at: Date.now() });
     J.save(true); cat = 'g';
     J.toast(`${x.n} ajouté 💪`);
     return true;
@@ -400,8 +458,21 @@ async function addFriend(code) {
 Object.assign(J.A, {
   rkDetail: el => detailSheet(el.dataset.m),
   rkHow: () => howSheet(),
+  rkMus: el => musSheet(el.dataset.m),
+  rkStd: el => stdSheet(el.dataset.id),
+  rkAll: () => { exAll = !exAll; J.render(); },
+  amiExPick: () => {
+    const R = ranks(), cnt = {};
+    for (const it of R.ex) if (STDS[it.id]) cnt[it.id] = (cnt[it.id] || 0) + 1;
+    for (const f of D().friends) if (!f.gone) for (const id of Object.keys(xDec(f.x))) cnt[id] = (cnt[id] || 0) + 1;
+    const L = Object.entries(cnt).map(([id, n]) => ({ id, n, e: D().exercises.find(e => e.id === id) })).filter(x => x.e).sort((a, b) => b.n - a.n || a.e.name.localeCompare(b.e.name, 'fr'));
+    J.openSheet(`<div class="sh"><b class="h2">Comparer un exercice</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+      ${L.length ? `<div class="card rk-dl">${L.map(x => { const me = R.by[x.id]; return `<button class="rk-d" data-act="amiExSet" data-id="${x.id}">${badge(me ? me.sc : 0)}<div class="t"><b>${esc(x.e.name)}</b><span>${plural(x.n, 'personne')}${me ? ' · toi : ' + esc(me.vtxt) : ''}</span></div>${ic('right')}</button>`; }).join('')}</div>` : '<p class="tx">Aucun record pour l’instant.</p>'}`);
+  },
+  amiExSet: el => { cat = 'x:' + el.dataset.id; J.closeSheet(); if (J.route[0] === 'rang') J.render(); else J.go('rang'); },
+  amiExGo: el => { cat = 'x:' + el.dataset.id; J.closeSheet(); if (J.route[0] === 'rang') J.render(); else J.go('rang'); },
   rkAct: () => { J.closeSheet(); J.go('dep/' + J.nutr.dkey(Date.now())); setTimeout(() => J.A.actAdd && J.A.actAdd({ dataset: {} }), 60); },
-  amiCat: el => { cat = el.dataset.k; document.querySelectorAll('.ami-cats .chip').forEach(b => b.classList.toggle('on', b === el)); redrawBoard(); },
+  amiCat: el => { cat = el.dataset.k; J.render(); },
   amiJoin: () => joinSheet(),
   amiCreate: async () => {
     const i = $('#amin'), b = $('#amic'); if (!i || (b && b.disabled)) return;
@@ -409,7 +480,7 @@ Object.assign(J.A, {
     if (Array.from(n).length < 2) { J.toast('Pseudo : 2 caractères minimum'); i.focus(); return; }
     b.disabled = true; b.textContent = 'Création…';
     try {
-      const R = ranks(), body = { n, r: scArr(R), h: hlArr(R) };
+      const R = ranks(), body = { n, r: scArr(R), h: hlArr(R), x: xEnc(R) };
       const j = await post({ a: 'new', ...body });
       if (!j || !j.ok) throw new Error((j && j.error) || '');
       D().league = { id: j.id, tk: j.tk, n: Array.from(n).slice(0, 20).join(''), at: j.t || Date.now(), sent: '' };
@@ -445,7 +516,7 @@ Object.assign(J.A, {
     if (await addFriend(v)) { if (J.route[0] === 'rang') J.render(); else J.go('rang'); }
   },
   amiOpen: el => { const f = D().friends.find(x => x.id === el.dataset.id); if (f) friendSheet(f); },
-  amiMe: () => { cat === 'g' ? howSheet() : detailSheet(cat); },
+  amiMe: () => { cat === 'g' ? howSheet() : cat.startsWith('x:') ? J.go('e/' + cat.slice(2)) : detailSheet(cat); },
   amiDel: async el => {
     const id = el.dataset.id, f = D().friends.find(x => x.id === id); if (!f) return;
     if (!await J.ask(`Retirer ${f.n} ?`, 'Tu pourras le rajouter avec son code.', 'Retirer', true)) return;
@@ -492,19 +563,26 @@ J.on('homeMid', () => {
 });
 
 /* ---------- montée de rang ---------- */
+function tiersNow(R) {
+  const now = { x: {} }; for (const [m] of MAST) now[m] = tierOf(R.sc[m]); now.g = tierOf(R.sc.g);
+  for (const it of R.ex) now.x[it.id] = tierOf(it.sc);
+  return now;
+}
 function checkUp() {
-  const R = ranks(), now = {}; for (const [m] of MAST) now[m] = tierOf(R.sc[m]); now.g = tierOf(R.sc.g);
-  const seen = D().rkSeen;
+  const R = ranks(), now = tiersNow(R), seen = D().rkSeen;
   D().rkSeen = now;
-  if (!seen) { J.save(); return; }
-  const ups = [['g', 'Rang général'], ...MAST].filter(([m]) => now[m] > (seen[m] || 0)).sort((a, b) => now[b[0]] - now[a[0]]);   /* le plus haut rang d'abord */
   J.save();
+  if (!seen) return;
+  const ups = [['g', 'Rang général'], ...MAST].filter(([m]) => now[m] > (seen[m] || 0)).map(([m, l]) => ({ l, t: now[m], sc: m === 'g' ? R.sc.g : R.sc[m], b: m === 'g' ? null : R.best[m] }));
+  const sx = seen.x || {};
+  for (const it of R.ex) if (now.x[it.id] > (sx[it.id] || 0) && (sx[it.id] || Object.keys(sx).length)) ups.push({ l: it.name, t: now.x[it.id], sc: it.sc, b: it });
   if (!ups.length) return;
-  const [m, l] = ups[0], sc = m === 'g' ? R.sc.g : R.sc[m], b = m === 'g' ? null : R.best[m];
+  ups.sort((a, b) => b.t - a.t);
+  const u = ups[0];
   setTimeout(() => {
-    if (document.querySelector('#sheets .sheet')) { J.toast(`Nouveau rang ${l} : ${TN[now[m]]} !`); return; }
-    J.openSheet(`<div class="rk-up">${badge(sc, 'b-xl')}<span class="lb">Nouveau rang · ${l}</span><b class="big">${TN[now[m]]}</b>${b ? `<p>${esc(b.name)} · ${esc(b.txt)}</p>` : ''}
-      ${ups.length > 1 ? `<p class="dim">Et aussi : ${ups.slice(1).map(([k, n]) => `${n} ${TN[now[k]]}`).join(', ')}</p>` : ''}
+    if (document.querySelector('#sheets .sheet')) { J.toast(`Nouveau rang ${u.l} : ${TN[u.t]} !`); return; }
+    J.openSheet(`<div class="rk-up">${badge(u.sc, 'b-xl')}<span class="lb">Nouveau rang · ${esc(u.l)}</span><b class="big">${TN[u.t]}</b>${u.b ? `<p>${esc(u.b.name)} · ${esc(u.b.vtxt)}</p>` : ''}
+      ${ups.length > 1 ? `<p class="dim">Et aussi : ${ups.slice(1, 5).map(x => `${esc(x.l)} ${TN[x.t]}`).join(', ')}${ups.length > 5 ? '…' : ''}</p>` : ''}
       <div class="btns2"><button class="ghost" data-act="sheetClose">Fermer</button><button class="btn plain" data-act="rkGo">Voir mes rangs</button></div></div>`);
   }, 700);
   schedulePush(1000);
@@ -512,8 +590,9 @@ function checkUp() {
 J.A.rkGo = () => { J.closeSheet(); J.go('rang'); };
 J.on('sessionSaved', () => { checkUp(); schedulePush(1500); });
 J.on('movesChanged', () => { checkUp(); schedulePush(2500); });
+J.on('maxSaved', () => { checkUp(); schedulePush(1500); });
 J.on('start', () => {
-  if (!D().rkSeen) { const R = ranks(), now = {}; for (const [m] of MAST) now[m] = tierOf(R.sc[m]); now.g = tierOf(R.sc.g); D().rkSeen = now; }
+  if (!D().rkSeen || !D().rkSeen.x) D().rkSeen = tiersNow(ranks());
   setTimeout(() => schedulePush(0), 4000);
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) schedulePush(2000); });
@@ -528,7 +607,19 @@ J.on('settings', () => {
   <button class="srow2" data-act="amiLeave" style="color:var(--red)"><div class="t"><b>Supprimer mon profil en ligne</b><span>Tu disparais du classement de tes amis</span></div></button></div>`;
 });
 
+/* ---------- page exercice : rang + comparaison ---------- */
+J.on('exRank', id => {
+  const e = D().exercises.find(x => x.id === id), S = stdOf(e); if (!S) return '';
+  const R = ranks(), it = R.by[id], sc = it ? it.sc : 0, t = tierOf(sc);
+  const fr = D().friends.some(f => !f.gone && xDec(f.x)[id]);
+  return `<div class="card rk-ex tt${t}"><div class="top">${badge(sc, 'b-lg')}<div class="t"><span class="lb">Ton rang</span><b>${TN[t]}</b>${t ? mBar(sc) : ''}
+    <small>${it ? `${esc(it.vtxt)} · ${esc(nextTxt(it))}` : 'Fais une série ou note ton max pour être classé.'}</small></div></div>
+    <div class="rk-exb"><button class="ghost" data-act="rkStd" data-id="${id}">${ic('trophy')}Barème</button>${D().league || D().friends.length ? `<button class="ghost" data-act="amiExSet" data-id="${id}">${ic('users')}Comparer</button>` : ''}</div>
+    ${fr ? `<div class="ami-l rk-exf">${exBoard(R, id, 4)}</div>` : ''}</div>`;
+});
+J.on('exBadge', id => { const it = ranks().by[id]; return it ? badge(it.sc, 'b-xs') : ''; });
+
 J.VIEWS.rang = vRang;
 J.VIEWS.ami = vAmi;
-J.ranks = { ranks, badge, TN, tierOf, scArr, hlArr, push: schedulePush, refresh, pw, inv, LIFTS, BWX, HOLDS };
+J.ranks = { ranks, badge, TN, tierOf, scArr, hlArr, xEnc, xDec, push: schedulePush, refresh, pw, inv, stdOf, ptsOf, nextTxt };
 })();
