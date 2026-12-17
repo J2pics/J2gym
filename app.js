@@ -56,7 +56,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '7';
+const APP_V = '8';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -71,10 +71,21 @@ function themeCards(light) {
 }
 function themeSheet() {
   openSheet(`<div class="sh"><b class="h2">Thème</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <div class="ths-ic"><img data-appicon src="${iconDir()}icon-192.png" width="56" height="56" alt="Icône de l’app"><p><b>L’icône de l’app prend la couleur du thème.</b> Android : l’icône installée se met à jour toute seule (1 à 2 jours). iPhone : elle change seulement en réinstallant l’app.</p></div>
     <p class="lb grp">Sombres</p>${themeCards(false)}<p class="lb grp">Clairs</p>${themeCards(true)}`, 'ths');
+}
+/* icônes de l'app aux couleurs du thème : icons/<thème>/ (Bois = icons/ et manifest.webmanifest) */
+const iconDir = (t = db.settings.theme) => t && t !== 'bois' && THEMES[t] ? 'icons/' + t + '/' : 'icons/';
+function applyIcons(t) {
+  const d = iconDir(t), L = (sel, h) => { const el = document.querySelector(sel); if (el && el.getAttribute('href') !== h) el.setAttribute('href', h); };
+  L('link[rel="manifest"]', t === 'bois' ? 'manifest.webmanifest' : d + 'manifest.webmanifest');
+  L('link[rel="apple-touch-icon"]', d + 'apple-touch-icon.png');
+  L('link[rel="icon"]', d + 'favicon-64.png');
+  document.querySelectorAll('img[data-appicon]').forEach(i => { i.src = d + 'icon-192.png'; });
 }
 function applyTheme() {
   const t = THEMES[db.settings.theme] ? db.settings.theme : 'bois', html = document.documentElement;
+  applyIcons(t);
   html.dataset.theme = t; html.style.removeProperty('--acc');
   const bg = getComputedStyle(html).getPropertyValue('--bg').trim(), m = document.querySelector('meta[name="theme-color"]');
   if (m && bg) m.setAttribute('content', bg);
@@ -827,7 +838,7 @@ function vSettings() {
   <p class="dim" style="font-size:13px;margin:12px 4px 0">Tout reste sur ce téléphone (${plural(db.sessions.length, 'séance')} enregistrée${db.sessions.length > 1 ? 's' : ''}), sans compte et sans connexion. Exporte une sauvegarde de temps en temps.</p>
   <div class="sec"><span class="lb ink">Installer l’app</span></div>
   <div class="card" style="font-size:14px;line-height:1.55"><b>iPhone</b> · Safari → Partager → « Sur l’écran d’accueil ».<br><b>Android</b> · Chrome → menu ⋮ → « Installer l’application ».</div>
-  <div class="about"><img src="icons/icon-192.png" width="64" height="64" alt=""><b>J2<em>shape</em></b><span>Version ${APP_V} · muscu &amp; nutrition</span></div>`;
+  <div class="about"><img data-appicon src="${iconDir()}icon-192.png" width="64" height="64" alt=""><b>J2<em>shape</em></b><span>Version ${APP_V} · muscu &amp; nutrition</span></div>`;
 }
 
 /* ---------- actions ---------- */

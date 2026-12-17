@@ -1,0 +1,30 @@
+{
+  "name": "J2shape — muscu & nutrition",
+  "short_name": "J2shape",
+  "description": "Carnet de muscu et de nutrition : séances, temps de repos, records, calories, scan de produits, suivi de sèche ou de prise de masse.",
+  "lang": "fr",
+  "start_url": "../../",
+  "scope": "../../",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101010",
+  "theme_color": "#101010",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

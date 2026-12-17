@@ -76,7 +76,7 @@ async function testKey(key) {
   let r;
   try { r = await fetch(API + 'models?pageSize=200', { headers: { 'x-goog-api-key': key } }); } catch (e) { throw new AIErr('net', e.message); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new AIErr([400, 401, 403].includes(r.status) ? 'badkey' : 'http', (d.error && d.error.message) || 'HTTP ' + r.status);
+  if (!r.ok) { const e = new AIErr([400, 401, 403].includes(r.status) ? 'badkey' : 'http', (d.error && d.error.message) || 'HTTP ' + r.status); e.status = r.status; throw e; }
   const names = (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
   return MODELS.find(m => names.includes(m)) || names.find(n => /flash/.test(n) && !/(image|tts|live|audio|embed|exp|preview)/.test(n)) || names.find(n => /flash/.test(n)) || names[0] || MODELS[0];
 }
@@ -112,9 +112,13 @@ function needAI() {
 }
 
 /* ---------- guide pas à pas : obtenir sa clé Gemini ---------- */
-const GKEY = 'j2gym.guide', AISTUDIO = 'https://aistudio.google.com/apikey';
-const cleanKey = v => String(v || '').replace(/[\s"'`<>]/g, '');
-const keyOk = k => /^AIza[\w-]{30,60}$/.test(k);
+const GKEY = 'j2gym.guide', AISTUDIO = 'https://aistudio.google.com/app/apikey';
+/* clés Gemini : « AQ. » + 50 caractères (clés d'authentification, AI Studio depuis mai 2026) ou « AIza » + 35 (anciennes clés) */
+const KEY_RE = /AQ\.[A-Za-z0-9_-]{30,90}|AIza[A-Za-z0-9_-]{30,45}/;
+const cleanKey = v => { const s = String(v || '').replace(/[\s"'`<>\u200b-\u200d\ufeff]/g, ''), m = s.match(KEY_RE); return m ? m[0] : s; };
+const keyOk = k => /^(AQ\.[A-Za-z0-9_-]{40,90}|AIza[A-Za-z0-9_-]{35,40})$/.test(k);
+const keyShort = k => /…|\.\.\.|•|\*\*\*/.test(k) || (/^(AQ\.|AIza)/.test(k) && !keyOk(k));
+const SHORT_TXT = 'C’est la version raccourcie affichée dans la liste : elle ne marche pas. Ouvre ta clé dans AI Studio et appuie sur « Copy key » pour copier la clé complète.';
 const COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 let gd = null, gdT = 0;
 function gdStore() { try { if (gd && gd.step >= 1 && gd.step <= 5) localStorage.setItem(GKEY, String(gd.step)); else localStorage.removeItem(GKEY); } catch (e) { /* rien */ } }
@@ -134,27 +138,29 @@ function gdRender() {
     <p class="tx">Chacun utilise sa propre clé Google Gemini, gratuite : il te faut un compte Google (Gmail) et avoir 18 ans, c’est la règle de Google.</p>
     <button class="btn wide" data-act="gdNext">C’est parti</button>`;
   else if (s === 1) b = `<b class="h2">Ouvre Google AI Studio</b>
-    <p class="tx">C’est le site de Google pour les clés Gemini. Appuie sur le bouton, puis connecte-toi avec ton compte Google si on te le demande.</p>
+    <p class="tx">C’est le site de Google pour les clés Gemini. Appuie sur le bouton, puis connecte-toi avec ton compte Google (Gmail) si on te le demande.</p>
     <a class="btn wide" href="${AISTUDIO}" target="_blank" rel="noopener">Ouvrir Google AI Studio</a>
     <p class="gd-tip">Garde J2shape ouvert : tu reviendras ici pour coller ta clé. Sur iPhone, la page s’ouvre dans Safari ; ensuite, rouvre J2shape depuis ton écran d’accueil.</p>
     ${nav}${skip}`;
   else if (s === 2) b = `<b class="h2">Accepte les conditions</b>
-    <p class="tx">La première fois, Google affiche ses conditions d’utilisation : coche la case si elle est là, puis appuie sur « Continuer » (ou « I accept »).</p>
+    <p class="tx">La première fois, Google affiche ses conditions d’utilisation : coche la case si elle est là, puis appuie sur « Continuer » (ou « I accept »). Pour un nouveau compte, Google crée alors tout seul un projet et une première clé.</p>
     <div class="gd-mock" aria-hidden="true"><div class="gm-l"></div><div class="gm-l s"></div><div class="gm-chk"><i>${ic('check')}</i><span>J’accepte les conditions d’utilisation</span></div><div class="gm-row" style="justify-content:flex-end;margin:0"><span class="gm-btn">Continuer</span></div></div>
     <p class="gd-tip">Si Google dit que ce n’est pas disponible pour ton compte, c’est souvent un compte de mineur : il faut un compte Google d’adulte.</p>
     ${nav}${skip}`;
-  else if (s === 3) b = `<b class="h2">Crée ta clé</b>
-    <p class="tx">Sur la page « API keys » (Clés API), appuie sur le bouton bleu <b>« Create API key »</b> (« Créer une clé API »). Si Google te demande un projet, garde celui qu’il propose ou crée-en un : le nom n’a pas d’importance.</p>
-    <div class="gd-mock" aria-hidden="true"><div class="gm-row"><span class="gm-t">API keys</span><span class="gm-btn">+ Create API key</span></div><div class="gm-l"></div><div class="gm-l s"></div></div>
+  else if (s === 3) b = `<b class="h2">Ouvre ta clé</b>
+    <p class="tx">Tu es sur la page « API keys » (Clés API) :</p>
+    <ul class="gd-steps"><li><b>Une clé est déjà dans la liste ?</b> Appuie sur son nom pour ouvrir son détail.</li>
+      <li><b>Sinon</b>, appuie sur le bouton bleu « Create API key » (« Créer une clé API »), choisis un projet si Google le demande (n’importe lequel), puis « Create key ».</li></ul>
+    <div class="gd-mock" aria-hidden="true"><div class="gm-row"><span class="gm-t">API keys</span><span class="gm-btn">+ Create API key</span></div><div class="gm-li"><span>Gemini API Key</span><code>AQ.Ab…7xQe</code></div></div>
     ${nav}${skip}`;
-  else if (s === 4) b = `<b class="h2">Copie la clé</b>
-    <p class="tx">Ta clé s’affiche : 39 lettres et chiffres qui commencent par <b>AIza</b>. Appuie sur l’icône copier (deux petits carrés) ou sur « Copy ».</p>
-    <div class="gd-mock" aria-hidden="true"><div class="gm-key"><code>AIzaSy•••••••••••••••••••••••</code><span class="gm-copy">${COPY_SVG}</span></div></div>
-    <p class="gd-tip">Garde ta clé pour toi : quelqu’un qui l’a pourrait utiliser ton quota gratuit.</p>
+  else if (s === 4) b = `<b class="h2">Copie la clé complète</b>
+    <p class="tx">Dans le détail de la clé, appuie sur <b>« Copy key »</b> (« Copier la clé »). Ta clé commence par <b>AQ.</b> et fait 53 caractères (les anciennes clés commencent par AIza : elles marchent aussi).</p>
+    <div class="gd-mock" aria-hidden="true"><div class="gm-t" style="margin-bottom:10px">Gemini API Key</div><div class="gm-key"><code>AQ.Ab8R••••••••••••••••••••</code><span class="gm-btn">${COPY_SVG}Copy key</span></div></div>
+    <p class="gd-tip"><b>Attention :</b> la liste n’affiche qu’une version raccourcie (AQ.Ab…7xQe). Copiée depuis la liste, la clé ne marche pas : passe toujours par « Copy key ». Et garde ta clé pour toi.</p>
     ${nav}${skip}`;
   else if (s === 5) b = `<b class="h2">Colle-la ici</b>
-    <p class="tx">De retour dans J2shape, colle ta clé : je la teste tout de suite.</p>
-    <div class="gd-paste"><input class="inp" id="gdk" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="AIza…" value="${esc(gd.key)}" data-in="gdk" aria-label="Ta clé Gemini"><button class="ghost" data-act="gdPaste">Coller</button></div>
+    <p class="tx">De retour dans J2shape, colle ta clé : je la teste tout de suite. Une clé toute neuve peut mettre jusqu’à 1 minute à marcher : dans ce cas, je réessaie tout seul.</p>
+    <div class="gd-paste"><input class="inp" id="gdk" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="AQ.…" value="${esc(gd.key)}" data-in="gdk" aria-label="Ta clé Gemini"><button class="ghost" data-act="gdPaste">Coller</button></div>
     <p class="gd-msg ${gd.cls}" id="gdm" role="status">${esc(gd.msg)}</p>
     <div class="btns2"><button class="ghost" data-act="gdPrev">Retour</button><button class="btn plain" data-act="gdTest">Activer</button></div>`;
   else b = `<div class="gd-done"><span class="gd-ok">${ic('check')}</span><b class="h2">C’est activé !</b>
@@ -164,11 +170,12 @@ function gdRender() {
   J.openSheet(top + b, 'top gd');
   J.sheetCleanup = gdClosed;
 }
-async function gdTest() {
+async function gdTest(auto) {
   if (!gd || gd.busy) return;
+  clearTimeout(gdT); if (!auto) gd.tries = 0;
   const i = $('#gdk'), k = cleanKey(i ? i.value : gd.key); gd.key = k; if (i) i.value = k;
-  if (!keyOk(k)) { gdMsg(k ? 'Ce n’est pas une clé complète : elle commence par AIza et fait 39 caractères.' : 'Colle d’abord ta clé.', 'err'); return; }
-  gd.busy = true; gdMsg('Test de la clé auprès de Google…');
+  if (!keyOk(k)) { gdMsg(!k ? 'Colle d’abord ta clé.' : keyShort(k) ? SHORT_TXT : 'Ce n’est pas une clé Gemini : elle commence par AQ. et fait 53 caractères (ou AIza… pour les anciennes clés).', 'err'); return; }
+  gd.busy = true; gdMsg(gd.tries ? `Nouvel essai (${gd.tries + 1}/5)…` : 'Test de la clé auprès de Google…');
   try {
     const model = await testKey(k);
     if (!gd) return;
@@ -177,7 +184,14 @@ async function gdTest() {
   } catch (e) {
     if (!gd) return;
     gd.busy = false;
-    gdMsg(e.code === 'badkey' ? 'Google refuse cette clé : vérifie que tu l’as copiée en entier.' : errText(e), 'err');
+    /* clé toute neuve : Google renvoie 401 pendant ~1 minute → on réessaie seul (4 × 20 s) */
+    if (e.code === 'badkey' && e.status === 401 && k.startsWith('AQ.') && (gd.tries || 0) < 4) {
+      gd.tries = (gd.tries || 0) + 1;
+      gdMsg('Google n’accepte pas encore la clé : une clé toute neuve met jusqu’à 1 minute à s’activer. Je réessaie dans 20 s…');
+      gdT = setTimeout(() => gdTest(true), 20000);
+      return;
+    }
+    gdMsg(e.code === 'badkey' ? 'Google refuse cette clé. Vérifie que tu as copié la clé complète avec « Copy key » (pas la version raccourcie de la liste), puis réessaie.' : errText(e), 'err');
   }
 }
 
@@ -397,7 +411,7 @@ Object.assign(J.A, {
     let t = '';
     try { t = await navigator.clipboard.readText(); } catch (e) { gdMsg('Appuie longuement dans la case, puis sur « Coller ».'); const i = $('#gdk'); if (i) i.focus(); return; }
     const k = cleanKey(t), i = $('#gdk'); if (i) i.value = k; gd.key = k;
-    if (keyOk(k)) gdTest(); else gdMsg(k ? 'Ce que tu as copié n’est pas une clé (elle commence par AIza).' : 'Rien à coller : copie d’abord ta clé sur la page de Google.', 'err');
+    if (keyOk(k)) gdTest(); else gdMsg(!k ? 'Rien à coller : copie d’abord ta clé sur la page de Google.' : keyShort(k) ? SHORT_TXT : 'Ce que tu as copié n’est pas une clé Gemini (elle commence par AQ.).', 'err');
   },
   gdTry: el => { const to = el.dataset.to; J.closeSheet(); if (to === 'meal') { J.go('nut'); setTimeout(openMealAI, 60); } else J.go('coach'); },
   cSend: () => { const i = $('#cin'); if (!i) return; const v = i.value; i.value = ''; send(v); },

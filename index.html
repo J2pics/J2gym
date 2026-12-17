@@ -17,7 +17,7 @@
 <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
-<script>try{var t=localStorage.getItem("j2gym.theme");if(t)document.documentElement.setAttribute("data-theme",t);var c=localStorage.getItem("j2gym.tc");if(c)document.querySelector('meta[name="theme-color"]').setAttribute("content",c)}catch(e){}</script>
+<script>try{var t=localStorage.getItem("j2gym.theme");if(t)document.documentElement.setAttribute("data-theme",t);var c=localStorage.getItem("j2gym.tc");if(c)document.querySelector('meta[name="theme-color"]').setAttribute("content",c);if(t&&t!="bois"&&/^[a-z]+$/.test(t)){var d="icons/"+t+"/",q=function(s,v){var l=document.querySelector(s);if(l)l.setAttribute("href",v)};q('link[rel="manifest"]',d+"manifest.webmanifest");q('link[rel="apple-touch-icon"]',d+"apple-touch-icon.png");q('link[rel="icon"]',d+"favicon-64.png")}}catch(e){}</script>
 </head>
 <body>
 <main id="app"></main>
