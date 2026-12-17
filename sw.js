@@ -1,13 +1,13 @@
 /* J2gym_ — service worker : l'app marche sans réseau (sous-sol de salle).
    Changer VERSION à chaque mise à jour publiée. */
-const VERSION = 'j2gym-2';
+const VERSION = 'j2gym-3';
 const ASSETS = [
   './', 'index.html', 'app.css', 'app.js', 'exercises.js', 'manifest.webmanifest', 'profil.webp',
   'fonts/league-gothic.woff2', 'fonts/montserrat.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

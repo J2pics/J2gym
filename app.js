@@ -940,6 +940,11 @@ load();
 if (db.timer && Date.now() - db.timer.end > 15000) db.timer = null;
 if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/' + (db.active ? 'wk' : 'home'));
 render();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  /* nouvelle version publiée : on recharge tout seul, sauf en pleine séance */
+  const hadCtl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !db.active) location.reload(); });
+}
 window.J2GYM = { get db() { return db; }, render, go };
 })();
