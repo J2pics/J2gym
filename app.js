@@ -38,6 +38,10 @@ const P = {
   send: '<path d="M4.5 12 20 4.5 14.5 20l-2.7-6.3z"/><path d="m11.8 13.7 3.4-3.4"/>',
   food: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2.2 0-3.5 2.7-3.5 6.5 0 2.6 1.4 3.5 3.5 3.5V21"/>',
   user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.6 4-5.3 7.5-5.3s6.3 1.7 7.5 5.3"/>',
+  users: '<circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.9-3.2 3.2-4.8 6-4.8s5.1 1.6 6 4.8M15.5 5.6a3.3 3.3 0 0 1 0 6.1M17.5 14.9c1.7.6 2.9 2.1 3.5 4.6"/>',
+  trophy: '<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0zM7.5 6H4.5c0 2.8 1.2 4.3 3.4 4.6M16.5 6h3c0 2.8-1.2 4.3-3.4 4.6M12 13.5V17M8.5 20.5h7M9.5 20.5c0-2 1-3.5 2.5-3.5s2.5 1.5 2.5 3.5"/>',
+  share: '<path d="M12 15V3.8M8 7.5l4-4 4 4M6.5 11H5v9.5h14V11h-1.5"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V4.5h-11v11h4"/>',
   flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.3 2.3-5.4 3.6-7.6.4 1.6 1.2 2.6 2.2 3.1C11.6 6.8 13 4.4 15.5 3c-.4 2.6.5 4.6 1.8 6.3 1 1.4 1.7 3 1.7 5.1 0 3.9-3 6.6-7 6.6z"/>'
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -56,7 +60,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '10';
+const APP_V = '11';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -105,7 +109,7 @@ function weekStart(t) { const d = new Date(dayStart(t)); d.setDate(d.getDate() -
 function isoWeek(t) { const d = new Date(dayStart(t)); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); }
 
 /* ---------- données ---------- */
-const defaultSettings = () => ({ rest: 90, sound: true, vibrate: true, wake: true, step: 2.5, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'bois' });
+const defaultSettings = () => ({ rest: 90, sound: true, vibrate: true, wake: true, step: 2.5, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'bois', stepGoal: 10000 });
 const seedRoutines = () => (window.J2_SEED_ROUTINES || []).map(r => ({ id: uid(), name: r.name, items: r.items.map(([ex, sets, reps]) => ({ ex, sets, reps })) }));
 let db, rev = 0;
 function normalize(d) {
@@ -114,8 +118,11 @@ function normalize(d) {
   if (s0.accent && !s0.theme) d.settings.theme = s0.accent === 'jaune' ? 'salle' : 'bois';   /* ancien réglage « couleur » */
   delete d.settings.accent;
   if (!THEMES[d.settings.theme]) d.settings.theme = 'bois';
-  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach']) if (!Array.isArray(d[k])) d[k] = [];
-  if (!d.food || typeof d.food !== 'object' || Array.isArray(d.food)) d.food = {};
+  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['food', 'moves', 'water']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  if (!d.goal || typeof d.goal !== 'object') d.goal = null;
+  if (!d.league || typeof d.league !== 'object' || !d.league.id) d.league = null;
+  if (!d.rkSeen || typeof d.rkSeen !== 'object') d.rkSeen = null;
   if (!d.ai || typeof d.ai !== 'object') d.ai = { key: '', model: '' };
   if (d.profile === undefined) d.profile = null;
   if (d.phase === undefined) d.phase = null;
@@ -323,7 +330,7 @@ function onScroll() {
 /* en-tête des pages : barre fixe (retour, titre compact, actions) + gros titre qui défile dessous */
 const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${right}</div></header>
   <h1 class="ptl${o.cls ? ' ' + o.cls : ''}">${title}</h1>${o.sub ? `<p class="psub">${o.sub}</p>` : ''}`;
-const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw">${[['hist', 'Séances'], ['ex', 'Exercices'], ['body', 'Corps']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
+const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw">${[['hist', 'Séances'], ['ex', 'Exercices'], ['body', 'Corps'], ['rang', 'Rangs']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
 const notFound = () => `<div class="card empty"><b>Introuvable</b><button class="ghost" data-act="nav" data-to="home">Retour à l’accueil</button></div>`;
 const chips = (act, cur) => [['all', 'Tous'], ...Object.entries(M)].map(([k, v]) => `<button class="chip ${k === cur ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('');
 
@@ -349,6 +356,7 @@ function vHome() {
     ${wk.length ? `<div class="kpis"><div><b>${vol(vt)}</b><span>Volume</span></div><div><b>${st}</b><span>Séries</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>` : ''}
   </div>
   ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
+  ${hook('homeMid')}
   <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
   <div class="stack">${db.routines.map(rtCard).join('') || '<div class="card empty"><b>Aucune routine</b>Crée ton programme pour démarrer en un geste.</div>'}</div>
   ${ms.length ? `<div class="sec"><span class="lb ink">Séries par muscle · semaine</span></div><div class="card mus">${ms.map(([m, n]) => `<span>${M[m]}</span><div class="bar"><i style="width:${Math.round(n / mx * 100)}%"></i></div><b>${n}</b>`).join('')}</div>` : ''}
@@ -932,6 +940,7 @@ const A = {
     if (updR) { const r = db.routines.find(x => x.id === a.routine); if (r) r.items = a.items.map(it => ({ ex: it.ex, sets: it.sets.filter(x => x.t !== 'w').length || 1, reps: it.target || '' })); }
     db.active = null; db.timer = null; updR = false; rev++; save(true); closeSheet();
     go('s/' + s.id); toast(a.editing ? 'Séance modifiée' : 'Séance enregistrée');
+    hook('sessionSaved', s);
   },
   discard: async () => {
     const ed = db.active.editing;

@@ -371,8 +371,25 @@ function context() {
     phase: ph ? { type: n.PH[ph.type].l, jour: n.phaseDay(ph), rythme: ph.rate, poids_depart_kg: ph.startKg, poids_vise_kg: ph.targetKg || null, tendance_kg_par_semaine: n.trend(ph.start) } : 'aucune',
     objectifs_par_jour: n.targets(), mange_aujourdhui: n.todayTotals(), moyenne_7_jours: n.weekAvg(),
     pesees: db.weights.slice(-10).map(w => new Date(w.t).toISOString().slice(0, 10) + ' : ' + w.kg + ' kg'),
-    seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', '))
+    seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', ')),
+    ...movesCtx(), ...ranksCtx()
   };
+}
+/* dépenses (pas, sport) des 7 derniers jours, eau du jour, rangs de maîtrise */
+function movesCtx() {
+  const M = J.moves; if (!M) return {};
+  const n = N(), out = [];
+  for (let i = 6; i >= 0; i--) {
+    const k = n.dkey(Date.now() - i * 864e5), b = M.dayBurn(k);
+    if (b.steps || b.acts.length) out.push(`${k} : ${b.steps ? b.steps + ' pas' : 'pas non notés'}${b.acts.length ? ' · ' + b.acts.map(a => `${M.A_BY[a.k] ? M.A_BY[a.k][1] : a.k} ${M.actLine(a)} (≈${a.kcal} kcal)`).join(', ') : ''}`);
+  }
+  const g = D().goal || {};
+  return { depenses_7_jours: out.length ? out : 'rien noté', objectif_calories: g.mode === 'perso' ? `choisi : ${g.kcal} kcal` + (g.daily ? ' + dépenses du jour' : '') : 'calculé' + (g.daily ? ' (base sédentaire + dépenses du jour)' : ''), eau_aujourdhui_ml: D().water[n.dkey(Date.now())] || 0 };
+}
+function ranksCtx() {
+  const R = J.ranks; if (!R) return {};
+  const r = R.ranks(), T = R.TN, t = v => T[R.tierOf(v)];
+  return { rangs_maitrise: { general: t(r.sc.g), force: t(r.sc.f) + (r.best.f ? ' (' + r.best.f.hl + ')' : ''), poids_du_corps: t(r.sc.p) + (r.best.p ? ' (' + r.best.p.hl + ')' : ''), cardio: t(r.sc.c) + (r.best.c ? ' (' + r.best.c.hl + ')' : ''), regularite: t(r.sc.r) + (r.best.r ? ' (' + r.best.r.hl + ')' : ''), echelle: T.slice(1).join(' < ') } };
 }
 let busy = false, live = null, liveRaf = 0;
 function md(t) {
@@ -660,7 +677,7 @@ J.VIEWS.coach = vCoach;
   if (vv) { vv.addEventListener('resize', fix); vv.addEventListener('scroll', fix); }
   document.addEventListener('focusin', fix); document.addEventListener('focusout', () => setTimeout(fix, 80));
 })();
-J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide, diagnose, mLabel, MODELS };
+J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide, diagnose, mLabel, MODELS, context };
 /* l'app a été rechargée pendant le guide (iPhone qui revient de Safari) : on reprend à la même étape */
 setTimeout(() => {
   let st = 0; try { st = +localStorage.getItem(GKEY) || 0; } catch (e) { /* rien */ }

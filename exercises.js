@@ -104,7 +104,16 @@ window.J2_BASE = [
   ['russian', 'Russian twist', 'abdos', 'pdc', 'bw', 45],
   // Avant-bras
   ['wrist-curl', 'Curl poignets', 'avbras', 'barre', 'wr', 45],
-  ['farmer', 'Marche du fermier', 'avbras', 'halteres', 'dur', 90]
+  ['farmer', 'Marche du fermier', 'avbras', 'halteres', 'dur', 90],
+  // Street workout : figures (comptent pour la maîtrise « Poids du corps »)
+  ['muscle-up', 'Muscle-up', 'dos', 'pdc', 'bw', 150],
+  ['muscle-up-band', 'Muscle-up assisté (élastique)', 'dos', 'pdc', 'bw', 120],
+  ['hspu', 'Pompes en équilibre (HSPU)', 'epaules', 'pdc', 'bw', 120],
+  ['handstand', 'Équilibre sur les mains', 'epaules', 'pdc', 'dur', 90],
+  ['front-lever', 'Front lever (complet)', 'dos', 'pdc', 'dur', 120],
+  ['planche', 'Planche complète (street workout)', 'epaules', 'pdc', 'dur', 120],
+  ['l-sit', 'L-sit', 'abdos', 'pdc', 'dur', 60],
+  ['pistol', 'Pistol squat', 'quadri', 'pdc', 'bw', 90]
 ].map(([id, name, muscle, equip, type, rest]) => ({ id, name, muscle, equip, type, rest }));
 
 /* Synonymes pour la recherche et l'ajout rapide (« dc 4x8 80 », « bench », « tirage poitrine »…) */
@@ -127,7 +136,10 @@ window.J2_ALIASES = {
   'hip-thrust': 'hip thrust fessier', 'hip-thrust-m': 'hip thrust machine', 'abductor': 'abducteur abduction', 'adductor': 'adducteur adduction', 'glute-kick': 'kickback fessier',
   'kb-swing': 'swing kettlebell', 'calf-stand': 'mollet debout', 'calf-seat': 'mollet assis', 'calf-press': 'mollet presse', 'crunch': 'crunch abdo', 'cable-crunch': 'crunch poulie',
   'leg-raise': 'releve jambes abdos suspendu', 'plank': 'planche gainage plank', 'side-plank': 'gainage lateral planche laterale', 'ab-wheel': 'roue roulette abdo',
-  'russian': 'russian twist rotation', 'wrist-curl': 'avant bras poignet', 'farmer': 'farmer walk marche fermier'
+  'russian': 'russian twist rotation', 'wrist-curl': 'avant bras poignet', 'farmer': 'farmer walk marche fermier',
+  'muscle-up': 'muscle up mu muscleup', 'muscle-up-band': 'muscle up assiste elastique band mu', 'hspu': 'handstand push up pompes poirier hspu',
+  'handstand': 'poirier handstand equilibre mains appui tendu renverse', 'front-lever': 'front lever planche dorsale', 'planche': 'planche street workout full planche',
+  'l-sit': 'l sit lsit equerre', 'pistol': 'pistol squat unijambiste'
 };
 
 /* Routines proposées au premier lancement (modifiables / supprimables). */
