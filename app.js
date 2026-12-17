@@ -56,7 +56,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '6';
+const APP_V = '7';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -827,7 +827,7 @@ function vSettings() {
   <p class="dim" style="font-size:13px;margin:12px 4px 0">Tout reste sur ce téléphone (${plural(db.sessions.length, 'séance')} enregistrée${db.sessions.length > 1 ? 's' : ''}), sans compte et sans connexion. Exporte une sauvegarde de temps en temps.</p>
   <div class="sec"><span class="lb ink">Installer l’app</span></div>
   <div class="card" style="font-size:14px;line-height:1.55"><b>iPhone</b> · Safari → Partager → « Sur l’écran d’accueil ».<br><b>Android</b> · Chrome → menu ⋮ → « Installer l’application ».</div>
-  <div class="about"><b>J2<em>shape</em></b><span>Version ${APP_V} · muscu &amp; nutrition</span></div>`;
+  <div class="about"><img src="icons/icon-192.png" width="64" height="64" alt=""><b>J2<em>shape</em></b><span>Version ${APP_V} · muscu &amp; nutrition</span></div>`;
 }
 
 /* ---------- actions ---------- */
