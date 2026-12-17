@@ -51,11 +51,22 @@ function dur(sec) { const m = Math.max(0, Math.round(sec / 60)); return m < 60 ?
 function vol(kg) { return kg >= 10000 ? nf1.format(kg / 1000) + ' t' : nf.format(Math.round(kg)) + ' kg'; }
 const restLabel = s => s ? clock(s) : 'Off';
 
-/* ---------- extensions (nutrition.js, ai.js) + couleur ---------- */
+/* ---------- extensions (nutrition.js, ai.js) + thème ---------- */
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
-const ACCENTS = { bois: ['Orange bois', '#D4813A'], cuivre: ['Cuivre', '#C26A33'], ambre: ['Ambre', '#E99A45'], jaune: ['Jaune salle', '#FFD600'] };
-function applyAccent() { const a = ACCENTS[db.settings.accent] || ACCENTS.bois; document.documentElement.style.setProperty('--acc', a[1]); try { localStorage.setItem('j2gym.acc', a[1]); } catch (e) { /* stockage plein */ } }
+/* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
+const THEMES = {
+  bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
+  ocean: ['Océan', 'Bleu nuit et turquoise'], foret: ['Forêt', 'Vert sombre et vert vif'], framboise: ['Framboise', 'Prune et rose'],
+  sable: ['Sable', 'Clair, sable et orange'], studio: ['Studio', 'Clair, crème et noir']
+};
+function applyTheme() {
+  const t = THEMES[db.settings.theme] ? db.settings.theme : 'bois', html = document.documentElement;
+  html.dataset.theme = t; html.style.removeProperty('--acc');
+  const bg = getComputedStyle(html).getPropertyValue('--bg').trim(), m = document.querySelector('meta[name="theme-color"]');
+  if (m && bg) m.setAttribute('content', bg);
+  try { localStorage.setItem('j2gym.theme', t); if (bg) localStorage.setItem('j2gym.tc', bg); localStorage.removeItem('j2gym.acc'); } catch (e) { /* stockage plein */ }
+}
 const DF = {
   day: new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }),
   long: new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -70,11 +81,15 @@ function weekStart(t) { const d = new Date(dayStart(t)); d.setDate(d.getDate() -
 function isoWeek(t) { const d = new Date(dayStart(t)); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); }
 
 /* ---------- données ---------- */
-const defaultSettings = () => ({ rest: 90, sound: true, vibrate: true, wake: true, step: 2.5, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], accent: 'bois' });
+const defaultSettings = () => ({ rest: 90, sound: true, vibrate: true, wake: true, step: 2.5, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], theme: 'bois' });
 const seedRoutines = () => (window.J2_SEED_ROUTINES || []).map(r => ({ id: uid(), name: r.name, items: r.items.map(([ex, sets, reps]) => ({ ex, sets, reps })) }));
 let db, rev = 0;
 function normalize(d) {
-  d.settings = Object.assign(defaultSettings(), d.settings || {});
+  const s0 = d.settings || {};
+  d.settings = Object.assign(defaultSettings(), s0);
+  if (s0.accent && !s0.theme) d.settings.theme = s0.accent === 'jaune' ? 'salle' : 'bois';   /* ancien réglage « couleur » */
+  delete d.settings.accent;
+  if (!THEMES[d.settings.theme]) d.settings.theme = 'bois';
   for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach']) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.food || typeof d.food !== 'object' || Array.isArray(d.food)) d.food = {};
   if (!d.ai || typeof d.ai !== 'object') d.ai = { key: '', model: '' };
@@ -778,8 +793,8 @@ function vSettings() {
     <div class="srow2"><div class="t"><b>Disques de ta salle</b><span>Le pavé te dit quoi mettre de chaque côté</span></div></div>
     <div class="plates">${[25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5].map(v => `<button class="chip ${S.plates.includes(v) ? 'on' : ''}" data-act="setPlate" data-v="${v}">${fk(v)}</button>`).join('')}</div>
   </div>
-  <div class="sec"><span class="lb ink">Couleur</span></div>
-  <div class="card accs">${Object.entries(ACCENTS).map(([k, [l, c]]) => `<button class="acc ${(S.accent || 'bois') === k ? 'on' : ''}" data-act="setAcc" data-k="${k}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>
+  <div class="sec"><span class="lb ink">Thème</span></div>
+  <div class="thg">${Object.entries(THEMES).map(([k, [n, d]]) => `<button class="thm${S.theme === k ? ' on' : ''}" data-theme="${k}" data-act="setTheme" data-k="${k}" aria-pressed="${S.theme === k}"><span class="tv"><i class="tl"></i><i class="tl s"></i><i class="ta"></i><i class="tb"></i></span><b>${n}</b><small>${d}</small>${S.theme === k ? `<span class="tk">${ic('check')}</span>` : ''}</button>`).join('')}</div>
   ${hook('settings')}
   <div class="sec"><span class="lb ink">Données</span></div>
   <div class="card" style="padding:0">
@@ -920,7 +935,7 @@ const A = {
     if (res) res(id ? [...sel, { id, sets: x.sets, reps: x.reps, w: x.w }] : (sel.length ? sel : null));
   },
   navr: el => { closeSheet(); closePad(); history.replaceState(null, '', '#/' + el.dataset.to); render(); scrollTo(0, 0); },
-  setAcc: el => { db.settings.accent = el.dataset.k; applyAccent(); save(); render(); },
+  setTheme: el => { db.settings.theme = el.dataset.k; applyTheme(); save(); const y = scrollY; render(); scrollTo(0, y); toast('Thème ' + THEMES[el.dataset.k][0]); },
   padSet: el => { const c = padCtx(); if (!c) return; const v = +el.dataset.v; c.st[pad.f] = v; pad.buf = rawOf(v, pad.f); pad.fresh = true; save(); update(); },
   newEx: async () => {
     const res = sheetRes, sel = pk.sel.slice(); sheetRes = null;
@@ -1001,7 +1016,7 @@ const A = {
       const f = i.files[0]; if (!f) return;
       let d; try { d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.sessions)) throw new Error('format'); } catch (e) { toast('Fichier de sauvegarde invalide'); return; }
       if (!await ask('Remplacer les données ?', `La sauvegarde contient ${plural(d.sessions.length, 'séance')}. Les données actuelles de ce téléphone seront remplacées.`, 'Importer', true)) return;
-      const key = db.ai; d.active = null; d.timer = null; delete d.exportedAt; db = normalize(d); if (!db.ai.key && key && key.key) db.ai = key; rev++; save(true); applyAccent(); toast('Sauvegarde importée'); go('home');
+      const key = db.ai; d.active = null; d.timer = null; delete d.exportedAt; db = normalize(d); if (!db.ai.key && key && key.key) db.ai = key; rev++; save(true); applyTheme(); toast('Sauvegarde importée'); go('home');
     };
     i.click();
   },
@@ -1044,7 +1059,7 @@ window.addEventListener('pagehide', write);
 /* ---------- démarrage ---------- */
 load();
 if (db.timer && Date.now() - db.timer.end > 15000) db.timer = null;
-applyAccent();
+applyTheme();
 window.J2 = {
   get db() { return db; }, set db(v) { db = normalize(v); rev++; },
   M, EQ, TYPES, A, VIEWS, P,

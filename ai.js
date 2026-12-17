@@ -1,5 +1,6 @@
-/* J2gym_ — IA (Google Gemini, clé gratuite de l'utilisateur, stockée sur le téléphone) :
-   coach, calories d'un repas (photo / texte), reconnaissance de machine, lecture d'étiquette. */
+/* J2gym_ — IA (Google Gemini) : coach, calories d'un repas (photo / texte), reconnaissance de machine, lecture d'étiquette.
+   Chacun utilise sa propre clé gratuite (stockée sur le téléphone, jamais dans les sauvegardes), obtenue avec le guide pas à pas.
+   Règle de Google : 18 ans et plus, d'où l'activation seulement si le profil indique 18 ans ou plus. */
 (() => {
 'use strict';
 const J = window.J2;
@@ -12,15 +13,20 @@ const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-la
 
 class AIErr extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
 const MSG = {
-  nokey: 'Active l’IA : ajoute ta clé gratuite dans Réglages → IA.',
-  badkey: 'Google refuse la clé : vérifie-la dans Réglages → IA.',
-  quota: 'Limite gratuite atteinte pour le moment : réessaie dans une minute.',
+  nokey: 'Active d’abord l’IA : Réglages → IA (gratuit, 2 minutes).',
+  badkey: 'Google refuse ta clé : vérifie-la dans Réglages → IA.',
+  quota: 'Limite gratuite de ta clé atteinte pour le moment : réessaie dans une minute.',
   net: 'Pas de connexion internet.',
   timeout: 'L’IA met trop de temps à répondre : réessaie.',
   empty: 'L’IA n’a rien répondu : reformule ta demande.'
 };
 const errText = e => e instanceof AIErr && MSG[e.code] ? MSG[e.code] : 'Erreur de l’IA : ' + (e && e.message || e);
-const hasKey = () => !!(D().ai && D().ai.key);
+/* Google réserve Gemini aux 18 ans et plus : l'IA ne s'active que si le profil indique 18 ans ou plus */
+const ageKnown = () => N().ageNow() != null;
+const adult = () => { const a = N().ageNow(); return a != null && a >= 18; };
+const ownKey = () => !!(D().ai && D().ai.key) && adult();
+const ready = ownKey;
+const offer = () => ownKey() || adult() || !ageKnown();   /* afficher les boutons IA (sinon : moins de 18 ans) */
 
 /* ---------- client Gemini ---------- */
 async function call(model, body, key, timeout) {
@@ -93,24 +99,100 @@ const loadingSheet = txt => J.openSheet(`<div class="loading"><i></i><p>${esc(tx
 const stillLoading = () => !!$('#sheets .loading');
 function errorSheet(e, retry) {
   J.openSheet(`<div class="sh"><b class="h2">Oups</b></div><p class="tx">${esc(errText(e))}</p>
-    <div class="btns2"><button class="ghost" data-act="sheetClose">Fermer</button>${e.code === 'nokey' || e.code === 'badkey' ? '<button class="btn plain" data-act="aiSetup">Réglages IA</button>' : retry ? `<button class="btn plain" data-act="${retry}">Réessayer</button>` : '<span></span>'}</div>`);
+    <div class="btns2"><button class="ghost" data-act="sheetClose">Fermer</button>${e.code === 'badkey' || e.code === 'nokey' ? '<button class="btn plain" data-act="aiSetup">Réglages IA</button>' : retry ? `<button class="btn plain" data-act="${retry}">Réessayer</button>` : '<span></span>'}</div>`);
 }
-function needKey() { errorSheet(new AIErr('nokey')); }
+const AGE_TXT = 'L’IA de l’app utilise Google Gemini, que Google réserve aux 18 ans et plus.';
+/* IA pas encore active : âge manquant, moins de 18 ans, ou clé à créer (guide) */
+function needAI() {
+  if (!ageKnown()) return J.openSheet(`<div class="sh"><b class="h2">Ton âge d’abord</b></div><p class="tx">${AGE_TXT} Indique ton âge dans ton profil pour l’activer.</p>
+    <div class="btns2"><button class="ghost" data-act="sheetClose">Plus tard</button><button class="btn plain" data-act="nav" data-to="profil">Mon profil</button></div>`);
+  if (!adult()) return J.openSheet(`<div class="sh"><b class="h2">IA réservée aux 18 ans et +</b></div><p class="tx">${AGE_TXT} Tout le reste de l’app marche sans elle : séances, scan, calories, suivi.</p>
+    <button class="btn plain wide" data-act="sheetClose">OK</button>`);
+  openGuide(0);
+}
+
+/* ---------- guide pas à pas : obtenir sa clé Gemini ---------- */
+const GKEY = 'j2gym.guide', AISTUDIO = 'https://aistudio.google.com/apikey';
+const cleanKey = v => String(v || '').replace(/[\s"'`<>]/g, '');
+const keyOk = k => /^AIza[\w-]{30,60}$/.test(k);
+const COPY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+let gd = null, gdT = 0;
+function gdStore() { try { if (gd && gd.step >= 1 && gd.step <= 5) localStorage.setItem(GKEY, String(gd.step)); else localStorage.removeItem(GKEY); } catch (e) { /* rien */ } }
+function openGuide(step = 0) { gd = { step, key: gd ? gd.key : '', msg: '', cls: '', busy: false, model: '' }; gdStore(); gdRender(); }
+function gdClosed() { gd = null; clearTimeout(gdT); try { localStorage.removeItem(GKEY); } catch (e) { /* rien */ } J.render(); }
+function gdMsg(t, cls = '') { if (!gd) return; gd.msg = t; gd.cls = cls; const el = $('#gdm'); if (el) { el.textContent = t; el.className = 'gd-msg ' + cls; } }
+function gdRender() {
+  const s = gd.step, inSteps = s >= 1 && s <= 5;
+  const top = `<div class="sh"><span class="lb">${inSteps ? `Étape ${s} sur 5` : 'IA · Google Gemini'}</span><button class="icb f" data-act="gdClose" aria-label="Fermer le guide">${ic('x')}</button></div>
+    ${inSteps ? `<div class="gd-dots">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= s ? 'on' : ''}"></i>`).join('')}</div>` : ''}`;
+  const nav = `<div class="btns2"><button class="ghost" data-act="gdPrev">Retour</button><button class="btn plain" data-act="gdNext">Suivant</button></div>`;
+  const skip = s >= 1 && s <= 4 ? '<button class="gd-skip" data-act="gdGo" data-s="5">J’ai déjà copié ma clé →</button>' : '';
+  let b = '';
+  if (s === 0) b = `<b class="h2">Active ton IA</b>
+    <p class="tx">Gratuit, 2 minutes : je te guide étape par étape.</p>
+    <ul class="gd-list"><li>${ic('spark')}Un coach qui connaît tes séances, tes repas et ta sèche</li><li>${ic('camera')}Les calories d’un repas en photo</li><li>${ic('scan')}Une machine reconnue, une étiquette lue</li></ul>
+    <p class="tx">Chacun utilise sa propre clé Google Gemini, gratuite : il te faut un compte Google (Gmail) et avoir 18 ans, c’est la règle de Google.</p>
+    <button class="btn wide" data-act="gdNext">C’est parti</button>`;
+  else if (s === 1) b = `<b class="h2">Ouvre Google AI Studio</b>
+    <p class="tx">C’est le site de Google pour les clés Gemini. Appuie sur le bouton, puis connecte-toi avec ton compte Google si on te le demande.</p>
+    <a class="btn wide" href="${AISTUDIO}" target="_blank" rel="noopener">Ouvrir Google AI Studio</a>
+    <p class="gd-tip">Garde J2gym ouvert : tu reviendras ici pour coller ta clé. Sur iPhone, la page s’ouvre dans Safari ; ensuite, rouvre J2gym depuis ton écran d’accueil.</p>
+    ${nav}${skip}`;
+  else if (s === 2) b = `<b class="h2">Accepte les conditions</b>
+    <p class="tx">La première fois, Google affiche ses conditions d’utilisation : coche la case si elle est là, puis appuie sur « Continuer » (ou « I accept »).</p>
+    <div class="gd-mock" aria-hidden="true"><div class="gm-l"></div><div class="gm-l s"></div><div class="gm-chk"><i>${ic('check')}</i><span>J’accepte les conditions d’utilisation</span></div><div class="gm-row" style="justify-content:flex-end;margin:0"><span class="gm-btn">Continuer</span></div></div>
+    <p class="gd-tip">Si Google dit que ce n’est pas disponible pour ton compte, c’est souvent un compte de mineur : il faut un compte Google d’adulte.</p>
+    ${nav}${skip}`;
+  else if (s === 3) b = `<b class="h2">Crée ta clé</b>
+    <p class="tx">Sur la page « API keys » (Clés API), appuie sur le bouton bleu <b>« Create API key »</b> (« Créer une clé API »). Si Google te demande un projet, garde celui qu’il propose ou crée-en un : le nom n’a pas d’importance.</p>
+    <div class="gd-mock" aria-hidden="true"><div class="gm-row"><span class="gm-t">API keys</span><span class="gm-btn">+ Create API key</span></div><div class="gm-l"></div><div class="gm-l s"></div></div>
+    ${nav}${skip}`;
+  else if (s === 4) b = `<b class="h2">Copie la clé</b>
+    <p class="tx">Ta clé s’affiche : 39 lettres et chiffres qui commencent par <b>AIza</b>. Appuie sur l’icône copier (deux petits carrés) ou sur « Copy ».</p>
+    <div class="gd-mock" aria-hidden="true"><div class="gm-key"><code>AIzaSy•••••••••••••••••••••••</code><span class="gm-copy">${COPY_SVG}</span></div></div>
+    <p class="gd-tip">Garde ta clé pour toi : quelqu’un qui l’a pourrait utiliser ton quota gratuit.</p>
+    ${nav}${skip}`;
+  else if (s === 5) b = `<b class="h2">Colle-la ici</b>
+    <p class="tx">De retour dans J2gym, colle ta clé : je la teste tout de suite.</p>
+    <div class="gd-paste"><input class="inp" id="gdk" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="AIza…" value="${esc(gd.key)}" data-in="gdk" aria-label="Ta clé Gemini"><button class="ghost" data-act="gdPaste">Coller</button></div>
+    <p class="gd-msg ${gd.cls}" id="gdm" role="status">${esc(gd.msg)}</p>
+    <div class="btns2"><button class="ghost" data-act="gdPrev">Retour</button><button class="btn plain" data-act="gdTest">Activer</button></div>`;
+  else b = `<div class="gd-done"><span class="gd-ok">${ic('check')}</span><b class="h2">C’est activé !</b>
+    <p class="tx">Ton IA marche avec ta clé (${esc(gd.model || 'Gemini')}). Essaie :</p>
+    <div class="stack"><button class="btn wide" data-act="gdTry" data-to="coach">Parler au coach</button><button class="ghost wide" data-act="gdTry" data-to="meal">Calories d’un repas en photo</button></div></div>`;
+  J.sheetCleanup = null;               /* changer d'étape ne ferme pas le guide */
+  J.openSheet(top + b, 'top gd');
+  J.sheetCleanup = gdClosed;
+}
+async function gdTest() {
+  if (!gd || gd.busy) return;
+  const i = $('#gdk'), k = cleanKey(i ? i.value : gd.key); gd.key = k; if (i) i.value = k;
+  if (!keyOk(k)) { gdMsg(k ? 'Ce n’est pas une clé complète : elle commence par AIza et fait 39 caractères.' : 'Colle d’abord ta clé.', 'err'); return; }
+  gd.busy = true; gdMsg('Test de la clé auprès de Google…');
+  try {
+    const model = await testKey(k);
+    if (!gd) return;
+    D().ai = { key: k, model }; J.save(true);
+    gd.busy = false; gd.model = model; gd.step = 6; gdStore(); gdRender();
+  } catch (e) {
+    if (!gd) return;
+    gd.busy = false;
+    gdMsg(e.code === 'badkey' ? 'Google refuse cette clé : vérifie que tu l’as copiée en entier.' : errText(e), 'err');
+  }
+}
 
 /* ---------- réglages IA ---------- */
 J.on('settings', () => `<div class="sec"><span class="lb ink">IA</span></div>
-  <div class="card" style="padding:0"><button class="srow2" data-act="aiSetup"><div class="t"><b>Coach &amp; scan IA (Google Gemini)</b><span>${hasKey() ? 'Connectée · ' + esc(D().ai.model || 'modèle auto') : 'Gratuit avec un compte Google'}</span></div>${ic('right')}</button></div>`);
+  <div class="card" style="padding:0"><button class="srow2" data-act="aiSetup"><div class="t"><b>Coach, repas &amp; machines (IA)</b><span>${ownKey() ? 'Activée · ' + esc(D().ai.model || 'Gemini') : adult() ? 'À activer : gratuit, 2 minutes' : ageKnown() ? 'Réservée aux 18 ans et plus' : 'Indique ton âge dans ton profil'}</span></div>${ic('right')}</button></div>`);
 function setupSheet() {
-  const k = D().ai.key || '';
-  J.openSheet(`<div class="sh"><b class="h2">IA · Google Gemini</b></div>
-    <ol class="steps"><li>Ouvre <b>aistudio.google.com/apikey</b> avec ton compte Google.</li><li>Appuie sur « Create API key ».</li><li>Copie la clé et colle-la ici.</li></ol>
-    <a class="ghost wide" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Obtenir ma clé gratuite ↗</a>
-    <label class="field-l" for="aik">Clé API</label>
-    <input class="inp" id="aik" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(k)}" placeholder="AIza…">
-    <p class="tx" style="margin-top:10px;font-size:12.5px">La clé reste sur ce téléphone. Ce que tu envoies à l’IA (questions, photos, ton profil et tes séances pour le coach) passe par Google. Gratuit dans la limite du quota de Google.</p>
+  if (!ownKey()) return needAI();
+  const k = D().ai.key;
+  J.openSheet(`<div class="sh"><b class="h2">IA activée</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <div class="tip"><b>Ta clé Google Gemini marche.</b> Modèle : ${esc(D().ai.model || 'auto')} · clé ${esc(k.slice(0, 6))}…${esc(k.slice(-4))}</div>
+    <p class="tx" style="font-size:12.5px">La clé reste sur ce téléphone et ne part jamais dans les sauvegardes. Ce que tu demandes à l’IA (questions, photos, résumé de ton profil et de tes séances) passe par Google. L’IA peut se tromper : vérifie les chiffres importants.</p>
     <p class="tx" id="aist" style="font-size:13px"></p>
-    <div class="btns2"><button class="ghost" data-act="sheetClose">Annuler</button><button class="btn plain" data-act="aiSave">Tester et enregistrer</button></div>
-    ${k ? '<button class="ghost wide red" style="margin-top:8px" data-act="aiDel">Supprimer la clé</button>' : ''}`, 'top');
+    <div class="btns2"><button class="ghost" data-act="aiRetest">Tester</button><button class="ghost" data-act="aiChange">Changer de clé</button></div>
+    <button class="ghost wide red" style="margin-top:8px" data-act="aiDel">Supprimer ma clé</button>`, 'top');
 }
 
 /* ---------- coach ---------- */
@@ -152,11 +234,12 @@ const SUGG = ['Analyse ma semaine d’entraînement', 'Combien de protéines je 
 function vCoach() {
   const msgs = D().coach;
   let h = J.head('Coach', '<span class="lb">IA · Gemini</span>');
-  if (!hasKey()) {
+  if (!ready()) {
     return h + `<div class="card coach-off"><b class="h2">Ton coach IA</b>
-      <p>Il connaît ton profil, ta phase de sèche ou de prise de masse, tes repas et tes séances. Pose-lui n’importe quelle question d’entraînement ou de nutrition.</p>
-      <p class="dim">Il faut une clé Google Gemini, gratuite : 1 minute à créer.</p>
-      <button class="btn wide" data-act="aiSetup">Activer l’IA</button></div>`;
+      <p>Il connaît ton profil, ta sèche ou ta prise de masse, tes repas et tes séances, et répond à tes questions d’entraînement et de nutrition.</p>
+      ${adult() ? `<p class="dim">Gratuit avec ta propre clé Google Gemini : 2 minutes, je te guide.</p><button class="btn wide" data-act="aiGuide">Me guider</button>`
+        : ageKnown() ? `<p class="dim">${AGE_TXT} Tout le reste de l’app marche sans elle.</p>`
+        : `<p class="dim">${AGE_TXT} Indique ton âge dans ton profil pour l’activer.</p><button class="btn wide" data-act="nav" data-to="profil">Mon profil</button>`}</div>`;
   }
   h += `<div class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}">${m.role === 'user' ? esc(m.text).replace(/\n/g, '<br>') : md(m.text)}</div>`).join('')
     : `<div class="msg a"><p>Salut ! Je vois ton profil, ta phase, tes repas et tes dernières séances. Qu’est-ce que je peux faire pour toi ?</p></div>`}
@@ -198,7 +281,7 @@ Appuie-toi sur des valeurs de référence type table Ciqual. Si une quantité es
 Noms en français, courts. Mets dans « remarque » une phrase sur la fiabilité de l'estimation si besoin. Réponds uniquement en JSON.`;
 let ml = null;
 function openMealAI() {
-  if (!hasKey()) return needKey();
+  if (!ready()) return needAI();
   ml = { part: null, preview: '', text: '', items: [], meal: N().mealNow(), note: '' };
   mealInputSheet();
 }
@@ -273,11 +356,11 @@ function machineSheet() {
 /* ---------- étiquette (produit inconnu) ---------- */
 const LABEL_SCHEMA = { type: 'OBJECT', properties: { nom: { type: 'STRING' }, marque: { type: 'STRING' }, kcal_100g: { type: 'NUMBER' }, proteines_100g: { type: 'NUMBER' }, glucides_100g: { type: 'NUMBER' }, lipides_100g: { type: 'NUMBER' }, portion_g: { type: 'NUMBER' } }, required: ['nom', 'kcal_100g', 'proteines_100g', 'glucides_100g', 'lipides_100g'] };
 async function labelFlow(code) {
-  if (!hasKey()) return needKey();
+  if (!ready()) return needAI();
   const file = await N().pickImage(false); if (!file) return;
   loadingSheet('Lecture de l’étiquette…');
   try {
-    const img = await imagePart(file, 1400);
+    const img = await imagePart(file, 1280);
     const r = await gemini({ system: 'Lis le tableau des valeurs nutritionnelles sur la photo d’emballage. Donne les valeurs POUR 100 g (ou 100 ml), le nom du produit et la portion indiquée en grammes si elle existe (sinon 0). Réponds uniquement en JSON.', schema: LABEL_SCHEMA, parts: [{ text: 'Photo de l’étiquette :' }, img.part] });
     if (!stillLoading()) return;
     N().foodSheet({ name: r.nom || 'Produit ' + code, brand: r.marque || '', src: 'ia', code: code || '', per: { kcal: Math.round(r.kcal_100g || 0), p: r.proteines_100g || 0, c: r.glucides_100g || 0, f: r.lipides_100g || 0 }, portion: r.portion_g > 0 ? { g: r.portion_g, label: fk(r.portion_g) + ' g' } : null });
@@ -285,25 +368,38 @@ async function labelFlow(code) {
 }
 
 /* ---------- branchements ---------- */
-J.on('pickerTools', multi => multi ? `<button class="ghost wide sm" style="margin-top:8px" data-act="mach">${ic('camera')}Photo d’une machine (IA)</button>` : '');
-J.on('exTools', () => `<button class="ghost" data-act="machEx">${ic('camera')}Machine (photo IA)</button>`);
+J.on('pickerTools', multi => multi && offer() ? `<button class="ghost wide sm" style="margin-top:8px" data-act="mach">${ic('camera')}Photo d’une machine (IA)</button>` : '');
+J.on('exTools', () => offer() ? `<button class="ghost" data-act="machEx">${ic('camera')}Machine (photo IA)</button>` : '');
 J.on('input', (k, t) => {
   if (k === 'mtxt' && ml) ml.text = t.value;
   else if (k === 'mg' && ml) { const x = ml.items[+t.dataset.i], v = parseFloat(t.value.replace(',', '.')); if (x && v > 0) { x.g = v; const el = $('#mk' + t.dataset.i); if (el) el.textContent = `${fk(Math.round(x.kcal * x.g / x.g0))} kcal · P ${fk(Math.round(x.p * x.g / x.g0))} · G ${fk(Math.round(x.c * x.g / x.g0))} · L ${fk(Math.round(x.f * x.g / x.g0))}`; mealTotals(); } }
   else if (k === 'cin') { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; }
+  else if (k === 'gdk' && gd) { gd.key = t.value; clearTimeout(gdT); if (keyOk(cleanKey(t.value))) gdT = setTimeout(gdTest, 350); else if (gd.cls === 'err') gdMsg(''); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'cin' && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); J.A.cSend(); } });
 
 Object.assign(J.A, {
   aiSetup: () => setupSheet(),
-  aiSave: async () => {
-    const key = $('#aik').value.trim(), st = $('#aist');
-    if (!key) { J.toast('Colle ta clé'); return; }
-    if (st) st.textContent = 'Test de la clé…';
-    try { const model = await testKey(key); D().ai = { key, model }; J.save(true); J.closeSheet(); J.toast('IA connectée · ' + model); J.render(); }
+  aiDel: async () => { if (!await J.ask('Supprimer ta clé Gemini ?', 'Le coach et les fonctions photo IA seront désactivés sur ce téléphone.', 'Supprimer', true)) return; D().ai = { key: '', model: '' }; J.save(true); J.render(); },
+  aiGuide: () => needAI(),
+  aiChange: () => openGuide(5),
+  aiRetest: async () => {
+    const st = $('#aist'); if (st) st.textContent = 'Test de la clé…';
+    try { const model = await testKey(D().ai.key); D().ai.model = model; J.save(true); if (st) st.innerHTML = 'Clé OK · <b>' + esc(model) + '</b>'; }
     catch (e) { if (st) st.innerHTML = '<b style="color:var(--red)">' + esc(errText(e)) + '</b>'; }
   },
-  aiDel: async () => { if (!await J.ask('Supprimer la clé IA ?', 'Le coach et les scans IA seront désactivés.', 'Supprimer', true)) return; D().ai = { key: '', model: '' }; J.save(true); J.render(); },
+  gdNext: () => { gd.step = Math.min(5, gd.step + 1); gdStore(); gdRender(); },
+  gdPrev: () => { gd.step = Math.max(0, gd.step - 1); gdStore(); gdRender(); },
+  gdGo: el => { gd.step = +el.dataset.s; gdStore(); gdRender(); },
+  gdClose: () => J.closeSheet(),
+  gdTest: () => gdTest(),
+  gdPaste: async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch (e) { gdMsg('Appuie longuement dans la case, puis sur « Coller ».'); const i = $('#gdk'); if (i) i.focus(); return; }
+    const k = cleanKey(t), i = $('#gdk'); if (i) i.value = k; gd.key = k;
+    if (keyOk(k)) gdTest(); else gdMsg(k ? 'Ce que tu as copié n’est pas une clé (elle commence par AIza).' : 'Rien à coller : copie d’abord ta clé sur la page de Google.', 'err');
+  },
+  gdTry: el => { const to = el.dataset.to; J.closeSheet(); if (to === 'meal') { J.go('nut'); setTimeout(openMealAI, 60); } else J.go('coach'); },
   cSend: () => { const i = $('#cin'); if (!i) return; const v = i.value; i.value = ''; send(v); },
   cSugg: el => send(el.textContent),
   cClear: async () => { if (!await J.ask('Effacer la conversation ?', '', 'Effacer', true)) return; D().coach = []; J.save(true); J.render(); },
@@ -336,11 +432,11 @@ Object.assign(J.A, {
     if (J.route[0] === 'nut') J.render(); else J.go('nut/' + k);
   },
   mach: async () => {
-    if (!hasKey()) { needKey(); return; }
+    if (!ready()) { needAI(); return; }
     const file = await N().pickImage(false); if (!file) return;
     const res = J.sheetRes; J.sheetRes = null; machineFlow(res, file);
   },
-  machEx: async () => { if (!hasKey()) { needKey(); return; } const file = await N().pickImage(false); if (file) machineFlow(null, file); },
+  machEx: async () => { if (!ready()) { needAI(); return; } const file = await N().pickImage(false); if (file) machineFlow(null, file); },
   mcTog: el => { const x = mc.ex[+el.dataset.i]; x.on = !x.on; machineSheet(); },
   mcAdd: () => {
     const sel = mc.ex.filter(x => x.on); if (!sel.length) { J.toast('Choisis au moins un exercice'); return; }
@@ -363,5 +459,10 @@ if (window.visualViewport) {
   const vv = window.visualViewport, fix = () => { const b = document.querySelector('.cbar'); if (!b) return; const kb = Math.max(0, innerHeight - vv.height - vv.offsetTop); b.style.bottom = kb > 80 ? (kb + 8) + 'px' : ''; };
   vv.addEventListener('resize', fix); vv.addEventListener('scroll', fix);
 }
-J.ai = { gemini, hasKey, testKey };
+J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide };
+/* l'app a été rechargée pendant le guide (iPhone qui revient de Safari) : on reprend à la même étape */
+setTimeout(() => {
+  let st = 0; try { st = +localStorage.getItem(GKEY) || 0; } catch (e) { /* rien */ }
+  if (st && !ownKey() && adult() && !$('#sheets .sheet')) openGuide(st); else if (st) { try { localStorage.removeItem(GKEY); } catch (e) { /* rien */ } }
+}, 500);
 })();

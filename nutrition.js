@@ -196,8 +196,8 @@ async function lookup(code) {
   }
 }
 function unknownProduct(code) {
-  J.openSheet(`<div class="sh"><b class="h2">Produit inconnu</b></div><p class="tx">Le code ${esc(code)} n’est pas dans Open Food Facts. Entre les valeurs de l’étiquette (pour 100 g)${J.ai ? ' ou laisse l’IA les lire sur une photo' : ''}.</p>
-    <div class="stack">${J.ai ? `<button class="btn wide" data-act="aiLabel" data-code="${esc(code)}">Photo de l’étiquette (IA)</button>` : ''}<button class="ghost wide" data-act="fManual" data-code="${esc(code)}">Saisir à la main</button></div>`);
+  J.openSheet(`<div class="sh"><b class="h2">Produit inconnu</b></div><p class="tx">Le code ${esc(code)} n’est pas dans Open Food Facts. Entre les valeurs de l’étiquette (pour 100 g)${J.ai && J.ai.offer() ? ' ou laisse l’IA les lire sur une photo' : ''}.</p>
+    <div class="stack">${J.ai && J.ai.offer() ? `<button class="btn wide" data-act="aiLabel" data-code="${esc(code)}">Photo de l’étiquette (IA)</button>` : ''}<button class="ghost wide" data-act="fManual" data-code="${esc(code)}">Saisir à la main</button></div>`);
 }
 
 /* ---------- fiche aliment ---------- */
@@ -301,7 +301,7 @@ function vNut(k) {
   navDay = k && /^\d{4}-\d\d-\d\d$/.test(k) ? k : dkey(Date.now());
   const day = navDay, isToday = day === dkey(Date.now()), list = dayFood(day), T = totals(list), tg = targets();
   const left = tg ? tg.kcal - T.kcal : null, wa = weekAvg();
-  const mac = [['p', 'Protéines'], ['c', 'Glucides'], ['f', 'Lipides']];
+  const mac = [['p', 'Protéines'], ['c', 'Glucides'], ['f', 'Lipides']], aiOk = !J.ai || J.ai.offer();
   return `${J.head('Nutrition', D().phase ? `<span class="lb">${PH[D().phase.type].l}</span>` : '')}
   <div class="dnav"><button class="icb f" data-act="nutDay" data-d="-1" aria-label="Jour précédent">${ic('left')}</button>
     <button class="dl" data-act="nutDay" data-d="0">${isToday ? 'Aujourd’hui' : esc(DF.day.format(fromKey(day)))}</button>
@@ -312,10 +312,10 @@ function vNut(k) {
     ${tg ? bar(T.kcal, tg.kcal) + `<p class="kc-left ${left < 0 ? 'over' : ''}">${left >= 0 ? `Reste <b>${fk(left)} kcal</b>` : `<b>${fk(-left)} kcal</b> au-dessus de l’objectif`}</p>` : ''}
     <div class="macros">${mac.map(([m, l]) => `<div><span>${l}</span><b>${fk(Math.round(T[m]))}${tg ? `<small> / ${tg[m]} g</small>` : '<small> g</small>'}</b>${tg ? bar(T[m], tg[m]) : ''}</div>`).join('')}</div>
   </div>
-  <div class="qa">
+  <div class="qa${aiOk ? '' : ' n3'}">
     <button data-act="fScan">${ic('scan')}<span>Scanner</span></button>
     <button data-act="fSearch">${ic('search')}<span>Rechercher</span></button>
-    <button data-act="fAI">${ic('spark')}<span>Repas IA</span></button>
+    ${aiOk ? `<button data-act="fAI">${ic('spark')}<span>Repas IA</span></button>` : ''}
     <button data-act="fManual">${ic('edit')}<span>Manuel</span></button>
   </div>
   ${MEALS.map(([m, l]) => { const L = list.filter(x => x.meal === m), t = totals(L);
