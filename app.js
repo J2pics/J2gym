@@ -1,4 +1,4 @@
-/* J2gym_ — carnet de salle. Données 100 % locales (localStorage), fonctionne hors ligne. */
+/* J2shape — carnet de muscu et de nutrition. Données 100 % locales (localStorage), fonctionne hors ligne. */
 (() => {
 'use strict';
 const M = window.J2_MUSCLES, EQ = window.J2_EQUIP;
@@ -9,8 +9,9 @@ const app = $('#app');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
-const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae');
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
 /* ---------- icônes ---------- */
 const P = {
@@ -55,11 +56,23 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const THEMES = {
+const APP_V = '6';
+const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
-  ocean: ['Océan', 'Bleu nuit et turquoise'], foret: ['Forêt', 'Vert sombre et vert vif'], framboise: ['Framboise', 'Prune et rose'],
-  sable: ['Sable', 'Clair, sable et orange'], studio: ['Studio', 'Clair, crème et noir']
+  lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
+  cobalt: ['Cobalt', 'Bleu nuit et bleu vif'], ocean: ['Océan', 'Bleu nuit et turquoise'], foret: ['Forêt', 'Vert sombre et vert vif'],
+  carbone: ['Carbone', 'Noir et blanc'],
+  sable: ['Sable', 'Clair, sable et orange', 1], peche: ['Pêche', 'Clair, pêche et corail', 1], studio: ['Studio', 'Clair, crème et noir', 1],
+  ciel: ['Ciel', 'Clair, bleu ciel', 1], lavande: ['Lavande', 'Clair, lilas et violet', 1], menthe: ['Menthe', 'Clair, menthe et vert', 1]
 };
+function themeCards(light) {
+  const cur = db.settings.theme;
+  return `<div class="thg">${Object.entries(THEMES).filter(([, t]) => !!t[2] === light).map(([k, [n, d]]) => `<button class="thm${cur === k ? ' on' : ''}" data-theme="${k}" data-act="setTheme" data-k="${k}" aria-pressed="${cur === k}" aria-label="${n} : ${d}"><span class="tv"><i class="tl"></i><i class="tl s"></i><i class="ta"></i></span><b>${n}</b>${cur === k ? `<span class="tk">${ic('check')}</span>` : ''}</button>`).join('')}</div>`;
+}
+function themeSheet() {
+  openSheet(`<div class="sh"><b class="h2">Thème</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <p class="lb grp">Sombres</p>${themeCards(false)}<p class="lb grp">Clairs</p>${themeCards(true)}`, 'ths');
+}
 function applyTheme() {
   const t = THEMES[db.settings.theme] ? db.settings.theme : 'bois', html = document.documentElement;
   html.dataset.theme = t; html.style.removeProperty('--acc');
@@ -270,6 +283,10 @@ function render() {
   document.body.dataset.r = route[0];
   after = [];
   app.innerHTML = VIEWS[route[0]](...route.slice(1));
+  const tb = app.querySelector(':scope > .topbar'), h1 = app.querySelector('h1');
+  if (tb && h1 && !tb.querySelector('.ab-t')) tb.insertAdjacentHTML('beforeend', `<b class="ab-t">${esc(h1.textContent)}</b>`);
+  const bar = app.querySelector(':scope > .ab, :scope > .topbar');
+  abTh = bar && h1 ? Math.max(4, h1.getBoundingClientRect().bottom + scrollY - bar.offsetHeight - 6) : 4;
   after.forEach(f => f());
   renderTabs(); renderLive(); renderRest(); onScroll(); tick(); wake();
 }
@@ -286,8 +303,14 @@ function renderLive() {
   el.innerHTML = `<span class="t"><b>${a.editing ? 'Modification · ' : ''}${esc(a.name)}</b><span class="num">${a.editing ? 'Non enregistrée' : 'En cours · <span data-tk="el"></span>'}</span></span>${t ? '<span class="rs num" data-tk="rest"></span>' : ''}`;
   el.hidden = false; tick();
 }
-function onScroll() { const h = $('#wkh'); if (h) h.classList.toggle('sc', scrollY > 4); }
-const head = (title, right = '') => `<div class="lrow"><span class="lb">J2gym_</span>${right}</div><h1 class="h1" style="margin:14px 0 4px">${title}</h1>`;
+let abTh = 4;
+function onScroll() {
+  const h = $('#wkh'); if (h) h.classList.toggle('sc', scrollY > 4);
+  const b = $('#app > .ab, #app > .topbar'); if (b) { b.classList.toggle('sc', scrollY > 2); b.classList.toggle('ti', scrollY > abTh); }
+}
+/* en-tête des pages : barre fixe (retour, titre compact, actions) + gros titre qui défile dessous */
+const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${right}</div></header>
+  <h1 class="ptl${o.cls ? ' ' + o.cls : ''}">${title}</h1>${o.sub ? `<p class="psub">${o.sub}</p>` : ''}`;
 const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw">${[['hist', 'Séances'], ['ex', 'Exercices'], ['body', 'Corps']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
 const notFound = () => `<div class="card empty"><b>Introuvable</b><button class="ghost" data-act="nav" data-to="home">Retour à l’accueil</button></div>`;
 const chips = (act, cur) => [['all', 'Tous'], ...Object.entries(M)].map(([k, v]) => `<button class="chip ${k === cur ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('');
@@ -306,8 +329,7 @@ function vHome() {
   const last = db.sessions[db.sessions.length - 1];
   const a = db.active;
   return `
-  <div class="lrow"><span class="lb">${esc(DF.day.format(now))}</span><span class="lb">Semaine ${isoWeek(now)}</span></div>
-  <div class="hero"><h1 class="wm">J2<em>gym</em>_</h1><button class="icb f hgear" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button></div>
+  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
   ${hook('homeTop')}
   <div class="card">
     <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
@@ -654,7 +676,7 @@ function vHistory() {
     if (m !== cur) { cur = m; out += `<div class="sec"><span class="lb ink">${esc(m)}</span><span class="dim" style="font-size:13px">${plural(perMonth[m], 'séance')}</span></div>`; }
     out += histCard(s);
   }
-  return suiviHead('hist', `<span class="lb">${plural(db.sessions.length, 'séance')}</span>`) + out;
+  return suiviHead('hist', `<span class="pill">${plural(db.sessions.length, 'séance')}</span>`) + out;
 }
 function vSession(id) {
   const s = db.sessions.find(x => x.id === id); if (!s) return notFound();
@@ -680,7 +702,7 @@ function exList() {
   return L.map(e => `<button class="xr" data-act="nav" data-to="e/${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}${P.last[e.id] ? ' · ' + ago(P.last[e.id]) : ''}</span></div><span class="ar">${ic('right')}</span></button>`).join('');
 }
 function vExercises() {
-  return `${suiviHead('ex', `<span class="lb">${db.exercises.length} exercices</span>`)}
+  return `${suiviHead('ex', `<span class="pill">${db.exercises.length} exercices</span>`)}
   <div class="search" style="margin-top:14px">${ic('search')}<input class="inp" type="search" placeholder="Rechercher un exercice" value="${esc(exq)}" data-in="exq" autocomplete="off" aria-label="Rechercher un exercice"></div>
   <div class="chips" style="margin-top:10px">${chips('exm', exm)}</div>
   <div class="list" style="margin-top:12px" id="exl">${exList()}</div>
@@ -776,7 +798,9 @@ function saveDraft() {
 function vSettings() {
   const S = db.settings;
   const sw = k => `<span class="sw ${S[k] ? 'on' : ''}"></span>`;
-  return `${head('Réglages')}
+  return `${head('Réglages', '', { back: true })}
+  <div class="sec"><span class="lb ink">Apparence</span></div>
+  <div class="card" style="padding:0"><button class="srow2" data-act="themeSheet"><div class="t"><b>Thème</b><span>${esc(THEMES[S.theme][0])} · ${esc(THEMES[S.theme][1])}</span></div><span class="tsw" data-theme="${S.theme}" aria-hidden="true"></span>${ic('right')}</button></div>
   <div class="sec"><span class="lb ink">Séance</span></div>
   <div class="card" style="padding:0">
     <button class="srow2" data-act="setRest"><div class="t"><b>Repos par défaut</b><span>Pour les exercices sans repos à eux</span></div><span class="v">${restLabel(S.rest)}</span></button>
@@ -793,8 +817,6 @@ function vSettings() {
     <div class="srow2"><div class="t"><b>Disques de ta salle</b><span>Le pavé te dit quoi mettre de chaque côté</span></div></div>
     <div class="plates">${[25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5].map(v => `<button class="chip ${S.plates.includes(v) ? 'on' : ''}" data-act="setPlate" data-v="${v}">${fk(v)}</button>`).join('')}</div>
   </div>
-  <div class="sec"><span class="lb ink">Thème</span></div>
-  <div class="thg">${Object.entries(THEMES).map(([k, [n, d]]) => `<button class="thm${S.theme === k ? ' on' : ''}" data-theme="${k}" data-act="setTheme" data-k="${k}" aria-pressed="${S.theme === k}"><span class="tv"><i class="tl"></i><i class="tl s"></i><i class="ta"></i><i class="tb"></i></span><b>${n}</b><small>${d}</small>${S.theme === k ? `<span class="tk">${ic('check')}</span>` : ''}</button>`).join('')}</div>
   ${hook('settings')}
   <div class="sec"><span class="lb ink">Données</span></div>
   <div class="card" style="padding:0">
@@ -805,7 +827,7 @@ function vSettings() {
   <p class="dim" style="font-size:13px;margin:12px 4px 0">Tout reste sur ce téléphone (${plural(db.sessions.length, 'séance')} enregistrée${db.sessions.length > 1 ? 's' : ''}), sans compte et sans connexion. Exporte une sauvegarde de temps en temps.</p>
   <div class="sec"><span class="lb ink">Installer l’app</span></div>
   <div class="card" style="font-size:14px;line-height:1.55"><b>iPhone</b> · Safari → Partager → « Sur l’écran d’accueil ».<br><b>Android</b> · Chrome → menu ⋮ → « Installer l’application ».</div>
-  <div class="foot"><div class="wm">J2<em>gym</em>_</div><p>Carnet de salle</p></div>`;
+  <div class="about"><b>J2<em>shape</em></b><span>Version ${APP_V} · muscu &amp; nutrition</span></div>`;
 }
 
 /* ---------- actions ---------- */
@@ -935,7 +957,13 @@ const A = {
     if (res) res(id ? [...sel, { id, sets: x.sets, reps: x.reps, w: x.w }] : (sel.length ? sel : null));
   },
   navr: el => { closeSheet(); closePad(); history.replaceState(null, '', '#/' + el.dataset.to); render(); scrollTo(0, 0); },
-  setTheme: el => { db.settings.theme = el.dataset.k; applyTheme(); save(); const y = scrollY; render(); scrollTo(0, y); toast('Thème ' + THEMES[el.dataset.k][0]); },
+  setTheme: el => {
+    db.settings.theme = el.dataset.k; applyTheme(); save();
+    const sh = $('#sheets .sheet.ths'); if (sh) sh.querySelectorAll('.thg').forEach((g, i) => { g.outerHTML = themeCards(i === 1); });
+    const y = scrollY; render(); scrollTo(0, y);
+  },
+  themeSheet: () => themeSheet(),
+  toastAct: () => { const f = toastFn; toastFn = null; clearTimeout(toastT); $('#toast').className = ''; if (f) f(); },
   padSet: el => { const c = padCtx(); if (!c) return; const v = +el.dataset.v; c.st[pad.f] = v; pad.buf = rawOf(v, pad.f); pad.fresh = true; save(); update(); },
   newEx: async () => {
     const res = sheetRes, sel = pk.sel.slice(); sheetRes = null;
@@ -1004,9 +1032,9 @@ const A = {
   export: async () => {
     write();
     const data = JSON.stringify({ ...db, active: null, timer: null, ai: { key: '', model: db.ai ? db.ai.model : '' }, exportedAt: new Date().toISOString() });
-    const name = `j2gym-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+    const name = `j2shape-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([data], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Sauvegarde J2gym' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Sauvegarde J2shape' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Sauvegarde exportée');
   },
@@ -1024,8 +1052,13 @@ const A = {
 };
 
 /* ---------- toast ---------- */
-let toastT = 0;
-function toast(msg, cls = '') { const t = $('#toast'); t.textContent = msg; t.className = 'on ' + cls; clearTimeout(toastT); toastT = setTimeout(() => { t.className = cls; }, 2600); }
+let toastT = 0, toastFn = null;
+function toast(msg, cls = '', act = null) {
+  const t = $('#toast'); toastFn = act ? act.fn : null;
+  t.innerHTML = `<span>${esc(msg)}</span>${act ? `<button type="button" data-act="toastAct">${esc(act.label)}</button>` : ''}`;
+  t.className = 'on ' + cls + (act ? ' act' : ''); clearTimeout(toastT);
+  toastT = setTimeout(() => { t.className = cls; toastFn = null; }, act ? 5000 : 2600);
+}
 
 /* ---------- événements ---------- */
 document.addEventListener('click', ev => {
@@ -1068,7 +1101,7 @@ window.J2 = {
   save, write, render, update, go, toast, openSheet, closeSheet, resolveSheet, ask, promptText, pickRest,
   sheet: (html, cls) => new Promise(res => { openSheet(html, cls); sheetRes = res; }),
   get sheetRes() { return sheetRes; }, set sheetRes(v) { sheetRes = v; }, set sheetCleanup(f) { sheetCleanup = f; },
-  after: f => after.push(f), get route() { return route; }, head, suiviHead, chips,
+  after: f => after.push(f), get route() { return route; }, head, suiviHead, chips, cap, THEMES,
   exById, searchEx, newItem, itemFromSpec, blankSet, pickExercises, exForm, startWorkout, lastWeight, burnKcal,
   sessVol, workSets, prPass, e1rm, setTxt, bumpRev: () => { rev++; }, unlockAudio
 };

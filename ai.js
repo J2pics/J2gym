@@ -1,4 +1,4 @@
-/* J2gym_ — IA (Google Gemini) : coach, calories d'un repas (photo / texte), reconnaissance de machine, lecture d'étiquette.
+/* J2shape — IA (Google Gemini) : coach, calories d'un repas (photo / texte), reconnaissance de machine, lecture d'étiquette.
    Chacun utilise sa propre clé gratuite (stockée sur le téléphone, jamais dans les sauvegardes), obtenue avec le guide pas à pas.
    Règle de Google : 18 ans et plus, d'où l'activation seulement si le profil indique 18 ans ou plus. */
 (() => {
@@ -136,7 +136,7 @@ function gdRender() {
   else if (s === 1) b = `<b class="h2">Ouvre Google AI Studio</b>
     <p class="tx">C’est le site de Google pour les clés Gemini. Appuie sur le bouton, puis connecte-toi avec ton compte Google si on te le demande.</p>
     <a class="btn wide" href="${AISTUDIO}" target="_blank" rel="noopener">Ouvrir Google AI Studio</a>
-    <p class="gd-tip">Garde J2gym ouvert : tu reviendras ici pour coller ta clé. Sur iPhone, la page s’ouvre dans Safari ; ensuite, rouvre J2gym depuis ton écran d’accueil.</p>
+    <p class="gd-tip">Garde J2shape ouvert : tu reviendras ici pour coller ta clé. Sur iPhone, la page s’ouvre dans Safari ; ensuite, rouvre J2shape depuis ton écran d’accueil.</p>
     ${nav}${skip}`;
   else if (s === 2) b = `<b class="h2">Accepte les conditions</b>
     <p class="tx">La première fois, Google affiche ses conditions d’utilisation : coche la case si elle est là, puis appuie sur « Continuer » (ou « I accept »).</p>
@@ -153,7 +153,7 @@ function gdRender() {
     <p class="gd-tip">Garde ta clé pour toi : quelqu’un qui l’a pourrait utiliser ton quota gratuit.</p>
     ${nav}${skip}`;
   else if (s === 5) b = `<b class="h2">Colle-la ici</b>
-    <p class="tx">De retour dans J2gym, colle ta clé : je la teste tout de suite.</p>
+    <p class="tx">De retour dans J2shape, colle ta clé : je la teste tout de suite.</p>
     <div class="gd-paste"><input class="inp" id="gdk" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="AIza…" value="${esc(gd.key)}" data-in="gdk" aria-label="Ta clé Gemini"><button class="ghost" data-act="gdPaste">Coller</button></div>
     <p class="gd-msg ${gd.cls}" id="gdm" role="status">${esc(gd.msg)}</p>
     <div class="btns2"><button class="ghost" data-act="gdPrev">Retour</button><button class="btn plain" data-act="gdTest">Activer</button></div>`;
@@ -196,7 +196,7 @@ function setupSheet() {
 }
 
 /* ---------- coach ---------- */
-const COACH = `Tu es le coach intégré à l'application J2gym (musculation + nutrition).
+const COACH = `Tu es le coach intégré à l'application J2shape (musculation + nutrition).
 Réponds en français, en tutoyant, avec un ton direct et motivant. Sois concret et chiffré quand c'est utile (séries, reps, charges, grammes, kcal).
 Fais court : 120 mots maximum, sauf si on te demande un programme ou un plan. Utilise des listes courtes à tirets, et **gras** pour l'essentiel.
 Appuie-toi sur les données de l'utilisateur fournies ci-dessous (profil, phase de sèche / prise de masse, objectifs, repas, séances). Si une donnée manque, dis ce qu'il faudrait renseigner dans l'app.
@@ -233,7 +233,7 @@ function md(t) {
 const SUGG = ['Analyse ma semaine d’entraînement', 'Combien de protéines je dois manger ?', 'Que manger ce soir pour finir mes macros ?', 'Je stagne au développé couché, que faire ?', 'Propose-moi une séance jambes de 45 min', 'Ma sèche avance bien ?'];
 function vCoach() {
   const msgs = D().coach;
-  let h = J.head('Coach', '<span class="lb">IA · Gemini</span>');
+  let h = J.head('Coach', '<span class="pill"><i></i>IA · Gemini</span>');
   if (!ready()) {
     return h + `<div class="card coach-off"><b class="h2">Ton coach IA</b>
       <p>Il connaît ton profil, ta sèche ou ta prise de masse, tes repas et tes séances, et répond à tes questions d’entraînement et de nutrition.</p>

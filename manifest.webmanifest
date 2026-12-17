@@ -1,7 +1,7 @@
 {
-  "name": "J2gym_ — carnet de salle",
-  "short_name": "J2gym",
-  "description": "Séances, séries, temps de repos, records et progression.",
+  "name": "J2shape — muscu & nutrition",
+  "short_name": "J2shape",
+  "description": "Carnet de muscu et de nutrition : séances, temps de repos, records, calories, scan de produits, suivi de sèche ou de prise de masse.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
