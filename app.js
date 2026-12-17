@@ -266,7 +266,7 @@ function vHome() {
   const a = db.active;
   return `
   <div class="lrow"><span class="lb">${esc(DF.day.format(now))}</span><span class="lb">Semaine ${isoWeek(now)}</span></div>
-  <div class="hero"><h1 class="wm">J2gym_</h1><div class="av"><img src="profil.webp" alt="" width="52" height="52"></div></div>
+  <div class="hero"><h1 class="wm">J2<em>gym</em>_</h1><div class="av"><img src="profil.webp" alt="" width="52" height="52"></div></div>
   <div class="card">
     <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
     <div class="week">${week}</div>
@@ -628,12 +628,12 @@ function drawChart(el, pts, fmt) {
   const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1)).join(' ');
   const best = pts.reduce((m, p) => p.v > m.v ? p : m, pts[0]), last = pts[pts.length - 1], first = pts[0];
   const diff = last.v - first.v;
-  el.innerHTML = `<div class="lrow" style="margin-bottom:10px;align-items:baseline"><span><b style="font-size:1.55rem;font-weight:800;letter-spacing:-.03em">${fmt(last.v)}</b> <span class="dim" style="font-size:12.5px">dernière séance</span></span><span class="dim" style="font-size:12.5px">${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff))} depuis le début</span></div>
+  el.innerHTML = `<div class="lrow" style="margin-bottom:10px;align-items:baseline"><span><b class="big">${fmt(last.v)}</b> <span class="dim" style="font-size:12.5px">dernière séance</span></span><span class="dim" style="font-size:12.5px">${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff))} depuis le début</span></div>
   <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe de progression">
-    <path d="${d} L${X(last.t).toFixed(1)} ${H - pb} L${X(x0).toFixed(1)} ${H - pb} Z" fill="rgba(16,16,16,.06)"/>
-    <line x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}" stroke="rgba(0,0,0,.12)"/>
-    <path d="${d}" fill="none" stroke="#101010" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-    ${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p === best ? 5 : 3}" fill="${p === best ? '#dda210' : '#101010'}" stroke="#fff" stroke-width="1.5"/>`).join('')}
+    <path class="ar" d="${d} L${X(last.t).toFixed(1)} ${H - pb} L${X(x0).toFixed(1)} ${H - pb} Z"/>
+    <line class="base" x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}"/>
+    <path class="ln" d="${d}"/>
+    ${pts.map(p => `<circle cx="${X(p.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p === best ? 5 : 3}" class="pt${p === best ? ' b' : ''}"/>`).join('')}
     <text class="ax" x="${pl}" y="${H - 7}">${DF.short.format(x0)}</text><text class="ax" x="${W - pr}" y="${H - 7}" text-anchor="end">${DF.short.format(last.t)}</text>
   </svg>`;
 }
@@ -648,7 +648,7 @@ function vRoutine(id) {
   }
   return `<div class="topbar"><button class="back" data-act="back">${ic('left')}Retour</button><button class="btn plain" style="min-height:46px" data-act="rSave">Enregistrer</button></div>
   <span class="lb">${id === 'new' ? 'Nouvelle routine' : 'Routine'}</span>
-  <input class="inp" style="margin-top:10px;font-size:1.6rem;font-weight:800;letter-spacing:-.03em;background:var(--surf);min-height:62px" type="text" placeholder="Nom (ex. Push)" value="${esc(draft.name)}" data-in="rname" aria-label="Nom de la routine" autocomplete="off">
+  <input class="inp rname" type="text" placeholder="Nom (ex. Push)" value="${esc(draft.name)}" data-in="rname" aria-label="Nom de la routine" autocomplete="off">
   <div class="sec"><span class="lb ink">${plural(draft.items.length, 'exercice')}</span></div>
   <div class="card" style="padding:0">${draft.items.map((x, i) => { const e = exById(x.ex); return `<div class="ri"><div class="rh"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}</span></div><button class="icb" data-act="rDel" data-i="${i}" aria-label="Retirer ${esc(e.name)}">${ic('x')}</button></div>
     <div class="ctl"><div class="step"><button data-act="rSets" data-i="${i}" data-v="-1" aria-label="Une série de moins">−</button><b>${plural(x.sets, 'série')}</b><button data-act="rSets" data-i="${i}" data-v="1" aria-label="Une série de plus">+</button></div>
@@ -697,7 +697,7 @@ function vSettings() {
   <p class="dim" style="font-size:13px;margin:12px 4px 0">Tout reste sur ce téléphone (${plural(db.sessions.length, 'séance')} enregistrée${db.sessions.length > 1 ? 's' : ''}), sans compte et sans connexion. Exporte une sauvegarde de temps en temps.</p>
   <div class="sec"><span class="lb ink">Installer l’app</span></div>
   <div class="card" style="font-size:14px;line-height:1.55"><b>iPhone</b> · Safari → Partager → « Sur l’écran d’accueil ».<br><b>Android</b> · Chrome → menu ⋮ → « Installer l’application ».</div>
-  <div class="foot"><div class="wm">J2gym_</div><p>Carnet de salle · même univers que J2pics_</p></div>`;
+  <div class="foot"><div class="wm">J2<em>gym</em>_</div><p>Carnet de salle</p></div>`;
 }
 
 /* ---------- actions ---------- */

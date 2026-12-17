@@ -1,9 +1,9 @@
 /* J2gym_ — service worker : l'app marche sans réseau (sous-sol de salle).
    Changer VERSION à chaque mise à jour publiée. */
-const VERSION = 'j2gym-1';
+const VERSION = 'j2gym-2';
 const ASSETS = [
   './', 'index.html', 'app.css', 'app.js', 'exercises.js', 'manifest.webmanifest', 'profil.webp',
-  'fonts/inter-tight.woff2', 'fonts/instrument-serif-italic.woff2',
+  'fonts/league-gothic.woff2', 'fonts/montserrat.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'
 ];
 self.addEventListener('install', e => {
