@@ -107,6 +107,29 @@ window.J2_BASE = [
   ['farmer', 'Marche du fermier', 'avbras', 'halteres', 'dur', 90]
 ].map(([id, name, muscle, equip, type, rest]) => ({ id, name, muscle, equip, type, rest }));
 
+/* Synonymes pour la recherche et l'ajout rapide (« dc 4x8 80 », « bench », « tirage poitrine »…) */
+window.J2_ALIASES = {
+  'bench': 'dc bench press developpe couche barre', 'db-bench': 'dc halteres dumbbell press', 'incline': 'di dev incline bench incline',
+  'db-incline': 'di halteres incline dumbbell', 'decline': 'dd decline', 'smith-bench': 'smith dc guide multipower', 'chest-press': 'chest press presse pecs',
+  'db-fly': 'ecarte fly halteres', 'cable-fly': 'vis a vis crossover poulie ecarte', 'pec-deck': 'butterfly peck deck', 'pushup': 'pompe push up',
+  'dips-chest': 'dips pecs', 'deadlift': 'sdt souleve deadlift terre', 'pullup': 'traction pull up pronation', 'chinup': 'traction supination chin up',
+  'lat-pull': 'tirage poitrine lat pulldown tirage haut', 'lat-pull-close': 'tirage triangle serre', 'row': 'rowing barre bent over row', 'db-row': 'rowing haltere unilateral',
+  'cable-row': 'rowing assis poulie basse seated row tirage horizontal', 'tbar-row': 't bar tbar', 'machine-row': 'rowing machine', 'pullover': 'pull over',
+  'shrug': 'shrug trapeze haussement', 'hyperext': 'lombaire banc lombaires extension dos', 'ohp': 'dm militaire overhead press developpe militaire', 'db-ohp': 'developpe epaules halteres shoulder press',
+  'arnold': 'arnold press', 'shoulder-press': 'shoulder press machine epaules', 'lateral': 'elevation laterale lateral raise', 'cable-lateral': 'elevation laterale poulie',
+  'rear-delt': 'oiseau arriere epaule rear delt', 'face-pull': 'facepull face pull corde', 'reverse-deck': 'oiseau machine reverse fly', 'upright-row': 'tirage menton upright',
+  'curl': 'curl biceps barre droite', 'ez-curl': 'curl ez', 'db-curl': 'curl halteres biceps', 'hammer': 'marteau hammer curl', 'incline-curl': 'curl incline',
+  'preacher': 'pupitre larry scott preacher', 'cable-curl': 'curl poulie', 'dips': 'dips triceps', 'skull': 'barre front skull crusher', 'pushdown-rope': 'triceps corde poulie extension',
+  'pushdown': 'triceps barre poulie pushdown', 'oh-ext': 'extension nuque triceps haltere', 'cgbp': 'prise serree close grip', 'kickback': 'kickback triceps',
+  'squat': 'squat barre back squat', 'front-squat': 'squat avant front', 'leg-press': 'presse cuisse leg press', 'hack': 'hack squat', 'leg-ext': 'leg extension quadriceps',
+  'lunge': 'fente fentes lunge', 'bulgarian': 'fente bulgare split squat', 'goblet': 'goblet', 'smith-squat': 'squat smith guide', 'rdl': 'sdt roumain rdl jambes tendues',
+  'db-rdl': 'roumain halteres rdl', 'lying-curl': 'leg curl allonge ischio', 'seated-curl': 'leg curl assis ischio', 'good-morning': 'good morning', 'nordic': 'nordic ischio',
+  'hip-thrust': 'hip thrust fessier', 'hip-thrust-m': 'hip thrust machine', 'abductor': 'abducteur abduction', 'adductor': 'adducteur adduction', 'glute-kick': 'kickback fessier',
+  'kb-swing': 'swing kettlebell', 'calf-stand': 'mollet debout', 'calf-seat': 'mollet assis', 'calf-press': 'mollet presse', 'crunch': 'crunch abdo', 'cable-crunch': 'crunch poulie',
+  'leg-raise': 'releve jambes abdos suspendu', 'plank': 'planche gainage plank', 'side-plank': 'gainage lateral planche laterale', 'ab-wheel': 'roue roulette abdo',
+  'russian': 'russian twist rotation', 'wrist-curl': 'avant bras poignet', 'farmer': 'farmer walk marche fermier'
+};
+
 /* Routines proposées au premier lancement (modifiables / supprimables). */
 window.J2_SEED_ROUTINES = [
   { name: 'Push', items: [['bench', 4, '6–8'], ['db-incline', 3, '8–10'], ['ohp', 3, '6–8'], ['lateral', 3, '12–15'], ['pushdown-rope', 3, '10–12']] },

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>J2gym_ — carnet de salle</title>
-<meta name="description" content="Carnet de musculation : séances, séries, temps de repos, records et progression.">
+<meta name="description" content="Carnet de musculation et de nutrition : séances, temps de repos, records, calories, scan de produits, suivi de sèche ou de prise de masse, coach IA.">
 <meta name="theme-color" content="#15181b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,16 +17,17 @@
 <link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
+<script>try{var a=localStorage.getItem("j2gym.acc");if(a)document.documentElement.style.setProperty("--acc",a)}catch(e){}</script>
 </head>
 <body>
 <main id="app"></main>
 
 <nav class="tabbar" id="tabs" aria-label="Navigation">
   <button type="button" data-act="nav" data-to="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></svg><span>Accueil</span></button>
-  <button type="button" data-act="nav" data-to="hist"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Historique</span></button>
+  <button type="button" data-act="nav" data-to="nut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2.2 0-3.5 2.7-3.5 6.5 0 2.6 1.4 3.5 3.5 3.5V21"/></svg><span>Nutrition</span></button>
   <button type="button" class="tb-main" data-act="startMenu"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i><span>Séance</span></button>
-  <button type="button" data-act="nav" data-to="ex"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span>Exercices</span></button>
-  <button type="button" data-act="nav" data-to="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Réglages</span></button>
+  <button type="button" data-act="nav" data-to="hist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M7 16v-4.5M12 16V7M17 16v-7"/></svg><span>Suivi</span></button>
+  <button type="button" data-act="nav" data-to="coach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15v10.5h-8L7 19v-3.5H4.5z"/><path d="M9 10.2h.01M12 10.2h.01M15 10.2h.01"/></svg><span>Coach</span></button>
 </nav>
 
 <button type="button" id="live" data-act="nav" data-to="wk" hidden></button>
@@ -37,5 +38,7 @@
 
 <script src="exercises.js"></script>
 <script src="app.js"></script>
+<script src="nutrition.js"></script>
+<script src="ai.js"></script>
 </body>
 </html>

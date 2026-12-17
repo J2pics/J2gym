@@ -28,7 +28,16 @@ const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
   del: '<path d="M9 6h11v12H9l-5-6z"/><path d="m12 10 4 4M16 10l-4 4"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>'
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  scan: '<path d="M3 7.5V4h3.5M17.5 4H21v3.5M21 16.5V20h-3.5M6.5 20H3v-3.5M7 8v8M10 8v8M13.5 8v8M17 8v8"/>',
+  camera: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  spark: '<path d="M11 3.5l1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+  scale: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.3 9.3a5.2 5.2 0 0 1 7.4 0L13.6 12h-3.2z"/>',
+  send: '<path d="M4.5 12 20 4.5 14.5 20l-2.7-6.3z"/><path d="m11.8 13.7 3.4-3.4"/>',
+  food: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2.2 0-3.5 2.7-3.5 6.5 0 2.6 1.4 3.5 3.5 3.5V21"/>',
+  user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.6 4-5.3 7.5-5.3s6.3 1.7 7.5 5.3"/>',
+  flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.3 2.3-5.4 3.6-7.6.4 1.6 1.2 2.6 2.2 3.1C11.6 6.8 13 4.4 15.5 3c-.4 2.6.5 4.6 1.8 6.3 1 1.4 1.7 3 1.7 5.1 0 3.9-3 6.6-7 6.6z"/>'
 };
 const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 
@@ -41,6 +50,12 @@ function clock(sec) { sec = Math.max(0, Math.round(sec)); const h = Math.floor(s
 function dur(sec) { const m = Math.max(0, Math.round(sec / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad2(m % 60); }
 function vol(kg) { return kg >= 10000 ? nf1.format(kg / 1000) + ' t' : nf.format(Math.round(kg)) + ' kg'; }
 const restLabel = s => s ? clock(s) : 'Off';
+
+/* ---------- extensions (nutrition.js, ai.js) + couleur ---------- */
+const HOOKS = {};
+const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
+const ACCENTS = { bois: ['Orange bois', '#D4813A'], cuivre: ['Cuivre', '#C26A33'], ambre: ['Ambre', '#E99A45'], jaune: ['Jaune salle', '#FFD600'] };
+function applyAccent() { const a = ACCENTS[db.settings.accent] || ACCENTS.bois; document.documentElement.style.setProperty('--acc', a[1]); try { localStorage.setItem('j2gym.acc', a[1]); } catch (e) { /* stockage plein */ } }
 const DF = {
   day: new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }),
   long: new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }),
@@ -55,12 +70,17 @@ function weekStart(t) { const d = new Date(dayStart(t)); d.setDate(d.getDate() -
 function isoWeek(t) { const d = new Date(dayStart(t)); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); }
 
 /* ---------- données ---------- */
-const defaultSettings = () => ({ rest: 90, sound: true, vibrate: true, wake: true, step: 2.5, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25] });
+const defaultSettings = () => ({ rest: 90, sound: true, vibrate: true, wake: true, step: 2.5, bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], accent: 'bois' });
 const seedRoutines = () => (window.J2_SEED_ROUTINES || []).map(r => ({ id: uid(), name: r.name, items: r.items.map(([ex, sets, reps]) => ({ ex, sets, reps })) }));
 let db, rev = 0;
 function normalize(d) {
   d.settings = Object.assign(defaultSettings(), d.settings || {});
-  for (const k of ['exercises', 'routines', 'sessions']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach']) if (!Array.isArray(d[k])) d[k] = [];
+  if (!d.food || typeof d.food !== 'object' || Array.isArray(d.food)) d.food = {};
+  if (!d.ai || typeof d.ai !== 'object') d.ai = { key: '', model: '' };
+  if (d.profile === undefined) d.profile = null;
+  if (d.phase === undefined) d.phase = null;
+  d.weights.sort((a, b) => a.t - b.t);
   const have = new Set(d.exercises.map(e => e.id));
   for (const b of window.J2_BASE) if (!have.has(b.id)) d.exercises.push({ ...b });
   d.sessions.sort((a, b) => a.start - b.start);
@@ -91,6 +111,10 @@ function setTxt(st, e, short) {
   if (e.type === 'bw') return st.w ? `+${fk(st.w)}${short ? '' : ' kg'} × ${st.r}` : `${st.r} reps`;
   return `${fk(st.w)}${short ? '' : ' kg'} × ${st.r}`;
 }
+function lastWeight() { const w = db.weights; return w.length ? w[w.length - 1].kg : (db.profile && db.profile.kg) || null; }
+/* dépense d'une séance de muscu : MET 5 × poids × durée (Compendium des activités physiques : 3,5 modéré → 6 intense) */
+function burnKcal(sec) { const kg = lastWeight(); return kg && sec >= 300 ? Math.round(5 * kg * sec / 3600 / 5) * 5 : null; }
+const burnLine = sec => { const k = burnKcal(sec); return k ? `<p class="burn">${ic('flame')}<span>≈ <b>${k} kcal</b> dépensées pendant la séance <small>(estimation)</small></span></p>` : ''; };
 function setNumber(it, si) { let n = 0; for (let j = 0; j <= si; j++) if (it.sets[j].t !== 'w') n++; return n; }
 const workSets = s => s.items.reduce((n, it) => n + it.sets.filter(x => x.t !== 'w').length, 0);
 function sessVol(s) { let v = 0; for (const it of s.items) { if (exById(it.ex).type === 'dur') continue; for (const st of it.sets) if (st.t !== 'w') v += (st.w || 0) * (st.r || 0); } return v; }
@@ -228,6 +252,7 @@ function render() {
   if (route[0] === 'wk' && !db.active) { history.replaceState(null, '', '#/home'); route = ['home']; }
   if (!VIEWS[route[0]]) route = ['home'];
   document.body.classList.toggle('wk', route[0] === 'wk');
+  document.body.dataset.r = route[0];
   after = [];
   app.innerHTML = VIEWS[route[0]](...route.slice(1));
   after.forEach(f => f());
@@ -235,7 +260,7 @@ function render() {
 }
 const update = () => { render(); renderPad(); };
 function renderTabs() {
-  const map = { home: 'home', r: 'home', hist: 'hist', s: 'hist', ex: 'ex', e: 'ex', set: 'set' };
+  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', nut: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', coach: 'coach' };
   document.querySelectorAll('#tabs [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === map[route[0]]));
   $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
 }
@@ -248,6 +273,7 @@ function renderLive() {
 }
 function onScroll() { const h = $('#wkh'); if (h) h.classList.toggle('sc', scrollY > 4); }
 const head = (title, right = '') => `<div class="lrow"><span class="lb">J2gym_</span>${right}</div><h1 class="h1" style="margin:14px 0 4px">${title}</h1>`;
+const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw">${[['hist', 'Séances'], ['ex', 'Exercices'], ['body', 'Corps']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
 const notFound = () => `<div class="card empty"><b>Introuvable</b><button class="ghost" data-act="nav" data-to="home">Retour à l’accueil</button></div>`;
 const chips = (act, cur) => [['all', 'Tous'], ...Object.entries(M)].map(([k, v]) => `<button class="chip ${k === cur ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('');
 
@@ -266,7 +292,8 @@ function vHome() {
   const a = db.active;
   return `
   <div class="lrow"><span class="lb">${esc(DF.day.format(now))}</span><span class="lb">Semaine ${isoWeek(now)}</span></div>
-  <div class="hero"><h1 class="wm">J2<em>gym</em>_</h1><div class="av"><img src="profil.webp" alt="" width="52" height="52"></div></div>
+  <div class="hero"><h1 class="wm">J2<em>gym</em>_</h1><button class="icb f hgear" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button></div>
+  ${hook('homeTop')}
   <div class="card">
     <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
     <div class="week">${week}</div>
@@ -404,6 +431,23 @@ function plateTxt(c) {
   if (e.type === 'wr' && W && R) return `1RM estimé ≈ <b>${fk(Math.round(e1rm(W, R) * 2) / 2)} kg</b>`;
   return '';
 }
+function padChips(c) {
+  const f = pad.f; let vals = [];
+  if (f === 'w') {
+    /* charges déjà utilisées sur cet exercice + la charge actuelle ± 1 et 2 crans */
+    const L = lastItem(c.it.ex, db.active.editing), ws = new Set();
+    (L ? L.it.sets : []).concat(c.it.sets).forEach(x => { if (x.w != null && x.w > 0) ws.add(x.w); });
+    const base = c.st.w ?? (c.ph ? c.ph.w : null), st = db.settings.step;
+    if (base != null) [-2, -1, 0, 1, 2].forEach(k => { const v = Math.round((base + k * st) * 100) / 100; if (v > 0) ws.add(v); });
+    vals = [...ws];
+    if (base != null && vals.length > 7) vals = vals.sort((a, b) => Math.abs(a - base) - Math.abs(b - base)).slice(0, 7);
+    vals.sort((a, b) => a - b);
+  } else if (f === 'r') vals = [5, 6, 8, 10, 12, 15];
+  else vals = [30, 45, 60, 90, 120];
+  if (!vals.length) return '';
+  const cur = c.st[f];
+  return `<div class="pchips">${vals.map(v => `<button class="${cur === v ? 'on' : ''}" data-act="padSet" data-v="${v}">${f === 'd' ? clock(v) : fk(v)}${f === 'w' ? '<small> kg</small>' : ''}</button>`).join('')}</div>`;
+}
 const key = n => `<button data-act="padKey" data-k="${n}">${n}</button>`;
 function renderPad() {
   const el = $('#pad'), c = padCtx();
@@ -423,7 +467,7 @@ function renderPad() {
     <button class="icb" data-act="padDel" aria-label="Supprimer la série">${ic('trash')}</button>
     <button class="icb f" data-act="padClose" aria-label="Fermer le pavé">${ic('x')}</button></div>
     <div class="fs" style="--n:${F.length}">${F.map(fd).join('')}</div>
-    <div class="pl">${plateTxt(c)}</div>
+    <div class="pl">${plateTxt(c)}</div>${padChips(c)}
     <div class="keys">
       ${key(7)}${key(8)}${key(9)}<button class="s" data-act="padStep" data-v="-1">−${sl}</button>
       ${key(4)}${key(5)}${key(6)}<button class="s" data-act="padStep" data-v="1">+${sl}</button>
@@ -457,7 +501,8 @@ function openSheet(html, cls = '') {
   w.innerHTML = `<div class="scrim" data-act="sheetClose"></div><div class="sheet ${cls}" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
   return w.querySelector('.sheet');
 }
-function closeSheet() { const r = sheetRes; sheetRes = null; $('#sheets').innerHTML = ''; if (r) r(null); }
+let sheetCleanup = null;
+function closeSheet() { if (sheetCleanup) { const f = sheetCleanup; sheetCleanup = null; try { f(); } catch (e) { /* rien */ } } const r = sheetRes; sheetRes = null; $('#sheets').innerHTML = ''; if (r) r(null); }
 function resolveSheet(v) { const r = sheetRes; sheetRes = null; closeSheet(); if (r) r(v); }
 function ask(title, text, ok = 'Confirmer', danger = false) {
   return new Promise(res => {
@@ -469,7 +514,7 @@ function promptText(title, value = '', o = {}) {
   return new Promise(res => {
     const s = openSheet(`<div class="sh"><b class="h2">${esc(title)}</b></div>${o.multi
       ? `<textarea class="inp" id="pt" placeholder="${esc(o.ph || '')}">${esc(value)}</textarea>`
-      : `<input class="inp" id="pt" type="text" value="${esc(value)}" placeholder="${esc(o.ph || '')}" enterkeyhint="done" autocomplete="off">`}
+      : `<input class="inp" id="pt" type="text" value="${esc(value)}" placeholder="${esc(o.ph || '')}" enterkeyhint="done" autocomplete="off" ${o.mode ? `inputmode="${o.mode}"` : ''}>`}
       <div class="btns2"><button class="ghost" data-act="sheetClose">Annuler</button><button class="btn plain" data-act="ptOk">${esc(o.ok || 'Enregistrer')}</button></div>`, 'top');
     sheetRes = res;
     const i = s.querySelector('#pt'); i.focus();
@@ -483,6 +528,41 @@ function pickRest(cur, title, extra = '') {
     sheetRes = res;
   });
 }
+/* recherche d'exercices : synonymes, ordre des mots libre, sans accents */
+const ALIAS = window.J2_ALIASES || {};
+const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function exScore(e, q) {
+  const toks = q.split(/\s+/).filter(Boolean); if (!toks.length) return 1;
+  const name = norm(e.name), al = norm(ALIAS[e.id] || ''), all = name + ' ' + al + ' ' + norm((M[e.muscle] || '') + ' ' + (EQ[e.equip] || ''));
+  let sc = 0;
+  for (const t of toks) {
+    const w = new RegExp('(^|[^a-z0-9])' + reEsc(t));
+    if (name.startsWith(t)) sc += 4; else if (w.test(name)) sc += 3; else if (w.test(al)) sc += 2.5; else if (all.includes(t)) sc += 1; else return 0;
+  }
+  return sc - name.length / 200;
+}
+function searchEx(q, m = 'all') {
+  const nq = norm(String(q || '').trim());
+  return db.exercises.filter(e => m === 'all' || e.muscle === m).map(e => [e, exScore(e, nq)]).filter(x => x[1] > 0)
+    .sort((a, b) => nq ? b[1] - a[1] : a[0].name.localeCompare(b[0].name, 'fr')).map(x => x[0]);
+}
+/* « squat 4x8 100, dc 3x10 60kg, tractions » → exercices + séries pré-remplies */
+function parseQuick(text) {
+  return String(text || '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).map(seg => {
+    let rest = ' ' + seg + ' ', sets = null, reps = null, w = null, m;
+    if ((m = rest.match(/(\d+)\s*[x×*]\s*(\d+)/i))) { sets = Math.min(+m[1], 12); reps = +m[2]; rest = rest.replace(m[0], ' '); }
+    if ((m = rest.match(/(\d+(?:[.,]\d+)?)\s*kg/i)) || (m = rest.match(/[@à]\s*(\d+(?:[.,]\d+)?)/i)) || (sets && (m = rest.match(/\s(\d+(?:[.,]\d+)?)\s/)))) { w = parseFloat(m[1].replace(',', '.')); rest = rest.replace(m[0], ' '); }
+    const q = rest.replace(/\s+/g, ' ').trim();
+    return { seg, q, sets, reps, w, ex: q ? searchEx(q)[0] || null : null };
+  });
+}
+const spec = x => typeof x === 'string' ? { id: x } : x;
+function itemFromSpec(x) {
+  const sp = spec(x), it = newItem(sp.id, sp.sets || null);
+  if (sp.reps || sp.w != null) it.sets.forEach(st => { if (st.t === 'w') return; if (sp.reps) st.r = sp.reps; if (sp.w != null) st.w = sp.w; });
+  return it;
+}
+
 /* sélecteur d'exercices */
 let pk = null;
 function pickExercises(multi = true, title = 'Ajouter des exercices') {
@@ -490,7 +570,7 @@ function pickExercises(multi = true, title = 'Ajouter des exercices') {
     pk = { sel: [], q: '', m: 'all', multi };
     openSheet(`<div class="pk-top"><div class="sh"><b class="h2">${esc(title)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
       <div class="search">${ic('search')}<input class="inp" type="search" placeholder="Rechercher" data-in="pkq" autocomplete="off" aria-label="Rechercher un exercice"></div>
-      <div class="chips" style="margin-top:10px" id="pkm">${chips('pkm', 'all')}</div></div>
+      <div class="chips" style="margin-top:10px" id="pkm">${chips('pkm', 'all')}</div>${multi ? `<p class="pk-tip">Astuce : tape « squat 4x8 100, dc 3x10 60 » pour tout ajouter d’un coup.</p>` : ''}${hook('pickerTools', multi)}</div>
       <div class="pk-list" id="pkl"></div><div class="pk-foot" id="pkf"></div>`, 'full');
     sheetRes = res; pkRender();
   });
@@ -498,8 +578,18 @@ function pickExercises(multi = true, title = 'Ajouter des exercices') {
 function pkRow(e) { const on = pk.sel.includes(e.id); return `<button class="xr ${on ? 'on' : ''}" data-act="pkTog" data-id="${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}</span></div>${pk.multi ? `<span class="ck2">${on ? ic('check') : ''}</span>` : `<span class="ar">${ic('right')}</span>`}</button>`; }
 function pkRender() {
   const q = norm(pk.q);
-  const L = db.exercises.filter(e => (pk.m === 'all' || e.muscle === pk.m) && (!q || norm(e.name).includes(q))).sort((x, y) => x.name.localeCompare(y.name, 'fr'));
   let h = '';
+  const Q = pk.multi ? parseQuick(pk.q) : [];
+  pk.quick = (Q.length > 1 || Q.some(x => x.sets || x.w != null)) ? Q : null;
+  if (pk.quick) {
+    const ok = pk.quick.filter(x => x.ex).length;
+    h += '<p class="lb grp">Ajout rapide</p>' + pk.quick.map((x, i) => x.ex
+      ? `<div class="xr qk"><div class="t"><b>${esc(x.ex.name)}</b><span>${x.sets ? x.sets + ' × ' + (x.reps || '?') : 'séries habituelles'}${x.w != null ? ' · ' + fk(x.w) + ' kg' : ''}</span></div><button class="ghost sm" data-act="pkQuick" data-i="${i}">Ajouter</button></div>`
+      : `<div class="xr qk"><div class="t"><b>« ${esc(x.q || x.seg)} »</b><span>Pas dans ta liste</span></div><button class="ghost sm" data-act="newExQ" data-i="${i}">Créer</button></div>`).join('')
+      + (ok > 1 ? `<button class="btn wide" style="margin:10px 0 4px" data-act="pkQuickAll">Tout ajouter (${ok})</button>` : '');
+    $('#pkl').innerHTML = h; $('#pkf').innerHTML = ''; return;
+  }
+  const L = searchEx(pk.q, pk.m);
   if (!q && pk.m === 'all') { const rec = recentEx(8); if (rec.length) h += '<p class="lb grp">Récents</p>' + rec.map(pkRow).join('') + '<p class="lb grp">Tous les exercices</p>'; }
   h += L.map(pkRow).join('') || '<div class="empty"><b>Aucun résultat</b>Crée-le ci-dessous.</div>';
   h += `<button class="ghost wide" style="margin-top:14px" data-act="newEx">+ Créer ${pk.q ? '« ' + esc(pk.q) + ' »' : 'un exercice'}</button>`;
@@ -541,7 +631,7 @@ function discardNow() { const ed = db.active && db.active.editing; db.active = n
 
 /* ---------- historique ---------- */
 function vHistory() {
-  if (!db.sessions.length) return head('Historique') + '<div class="card empty" style="margin-top:16px"><b>Aucune séance</b>Tes séances terminées apparaîtront ici.</div>';
+  if (!db.sessions.length) return suiviHead('hist') + '<div class="card empty" style="margin-top:16px"><b>Aucune séance</b>Tes séances terminées apparaîtront ici.</div>';
   const perMonth = {}; for (const s of db.sessions) { const m = DF.month.format(s.start); perMonth[m] = (perMonth[m] || 0) + 1; }
   let out = '', cur = '';
   for (let i = db.sessions.length - 1; i >= 0; i--) {
@@ -549,7 +639,7 @@ function vHistory() {
     if (m !== cur) { cur = m; out += `<div class="sec"><span class="lb ink">${esc(m)}</span><span class="dim" style="font-size:13px">${plural(perMonth[m], 'séance')}</span></div>`; }
     out += histCard(s);
   }
-  return head('Historique', `<span class="lb">${plural(db.sessions.length, 'séance')}</span>`) + out;
+  return suiviHead('hist', `<span class="lb">${plural(db.sessions.length, 'séance')}</span>`) + out;
 }
 function vSession(id) {
   const s = db.sessions.find(x => x.id === id); if (!s) return notFound();
@@ -558,6 +648,7 @@ function vSession(id) {
   <div class="lrow"><span class="lb">${esc(DF.long.format(s.start))}</span><span class="lb">${DF.time.format(s.start)}</span></div>
   <h1 class="h1" style="margin:12px 0 16px">${esc(s.name)}</h1>
   <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${vol(sessVol(s))}</b><span>Volume</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
+  ${burnLine((s.end - s.start) / 1000)}
   ${s.items.map((it, ii) => { const e = exById(it.ex); return `<div class="card dx"><div class="hd2"><b>${esc(e.name)}</b><span class="lb">${M[e.muscle] || ''}</span></div><table>${it.sets.map((st, si) => {
     const lab = st.t === 'w' ? 'é' : st.t === 'd' ? 'd' : st.t === 'f' ? 'f' : setNumber(it, si);
     return `<tr><td>${lab}</td><td>${setTxt(st, e)}${P.flags[ii] && P.flags[ii][si] ? ' <span class="pr">Record</span>' : ''}</td><td class="r">${e.type === 'wr' && st.t !== 'w' && st.r ? '1RM ≈ ' + fk(Math.round(e1rm(st.w, st.r) * 2) / 2) : ''}</td></tr>`; }).join('')}</table></div>`; }).join('')}
@@ -569,17 +660,16 @@ function vSession(id) {
 /* ---------- exercices ---------- */
 let exq = '', exm = 'all', chartM = null;
 function exList() {
-  const q = norm(exq), P = prPass();
-  const L = db.exercises.filter(e => (exm === 'all' || e.muscle === exm) && (!q || norm(e.name).includes(q))).sort((x, y) => x.name.localeCompare(y.name, 'fr'));
+  const P = prPass(), L = searchEx(exq, exm);
   if (!L.length) return '<div class="empty"><b>Aucun résultat</b>Crée-le avec le bouton ci-dessous.</div>';
   return L.map(e => `<button class="xr" data-act="nav" data-to="e/${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}${P.last[e.id] ? ' · ' + ago(P.last[e.id]) : ''}</span></div><span class="ar">${ic('right')}</span></button>`).join('');
 }
 function vExercises() {
-  return `${head('Exercices', `<span class="lb">${db.exercises.length} exercices</span>`)}
+  return `${suiviHead('ex', `<span class="lb">${db.exercises.length} exercices</span>`)}
   <div class="search" style="margin-top:14px">${ic('search')}<input class="inp" type="search" placeholder="Rechercher un exercice" value="${esc(exq)}" data-in="exq" autocomplete="off" aria-label="Rechercher un exercice"></div>
   <div class="chips" style="margin-top:10px">${chips('exm', exm)}</div>
   <div class="list" style="margin-top:12px" id="exl">${exList()}</div>
-  <button class="ghost wide" style="margin-top:12px" data-act="newEx2">+ Créer un exercice</button>`;
+  <div class="btns2"><button class="ghost" data-act="newEx2">+ Créer un exercice</button>${hook('exTools') || '<span></span>'}</div>`;
 }
 const METRICS = {
   e1: { l: '1RM estimé', s: '1RM', f: v => fk(Math.round(v * 2) / 2) + ' kg', v: (e, sets) => Math.max(0, ...sets.map(s => e1rm(s.w, s.r))) },
@@ -688,6 +778,9 @@ function vSettings() {
     <div class="srow2"><div class="t"><b>Disques de ta salle</b><span>Le pavé te dit quoi mettre de chaque côté</span></div></div>
     <div class="plates">${[25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5].map(v => `<button class="chip ${S.plates.includes(v) ? 'on' : ''}" data-act="setPlate" data-v="${v}">${fk(v)}</button>`).join('')}</div>
   </div>
+  <div class="sec"><span class="lb ink">Couleur</span></div>
+  <div class="card accs">${Object.entries(ACCENTS).map(([k, [l, c]]) => `<button class="acc ${(S.accent || 'bois') === k ? 'on' : ''}" data-act="setAcc" data-k="${k}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>
+  ${hook('settings')}
   <div class="sec"><span class="lb ink">Données</span></div>
   <div class="card" style="padding:0">
     <button class="srow2" data-act="export"><div class="t"><b>Exporter une sauvegarde</b><span>Fichier .json à garder dans Fichiers / Drive</span></div>${ic('right')}</button>
@@ -755,12 +848,12 @@ const A = {
   },
   wkNote: async el => { const e = exById(db.active.items[+el.dataset.ii].ex); const v = await promptText('Note · ' + e.name, e.note || '', { multi: true, ph: 'Siège cran 4, prise large, tempo 3-1-1…' }); if (v != null) { e.note = v.trim(); save(); update(); } },
   wkTarget: async el => { const it = db.active.items[+el.dataset.ii]; const v = await promptText('Objectif de reps', it.target || '', { ph: 'ex. 8–10' }); if (v != null) { it.target = v.trim(); save(); update(); } },
-  wkSwap: async el => { const it = db.active.items[+el.dataset.ii]; const ids = await pickExercises(false, 'Remplacer par'); if (ids && ids[0]) { it.ex = ids[0]; it.sets = it.sets.map(s => blankSet(s.t)); save(); update(); } },
+  wkSwap: async el => { const it = db.active.items[+el.dataset.ii]; const ids = await pickExercises(false, 'Remplacer par'); if (ids && ids[0]) { it.ex = spec(ids[0]).id; it.sets = it.sets.map(s => blankSet(s.t)); save(); update(); } },
   wkMove: el => { const ii = +el.dataset.ii, j = ii + +el.dataset.v, L = db.active.items; [L[ii], L[j]] = [L[j], L[ii]]; closeSheet(); save(); update(); },
   wkDel: async el => { const ii = +el.dataset.ii, it = db.active.items[ii]; if (it.sets.some(s => s.done) && !await ask('Retirer l’exercice ?', 'Ses séries validées seront perdues.', 'Retirer', true)) return; closeSheet(); db.active.items.splice(ii, 1); closePad(); save(); update(); },
   addEx: async () => {
     closePad(); const ids = await pickExercises(true); if (!ids || !ids.length) return;
-    const first = db.active.items.length; ids.forEach(id => db.active.items.push(newItem(id))); save(true); update();
+    const first = db.active.items.length; ids.forEach(x => db.active.items.push(itemFromSpec(x))); save(true); update();
     const c = app.querySelector(`.exc[data-ii="${first}"]`); if (c) scrollTo({ top: c.getBoundingClientRect().top + scrollY - 76, behavior: 'smooth' });
   },
   finish: () => {
@@ -776,6 +869,7 @@ const A = {
     updR = false;
     openSheet(`<div class="sh"><b class="h2">${a.editing ? 'Enregistrer les modifications' : 'Terminer la séance'}</b></div>
       <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${vol(sessVol(s))}</b><span>Volume</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
+      ${burnLine((s.end - s.start) / 1000)}
       ${prs.length ? `<ul class="prl">${prs.map(p => `<li><span class="pr" style="margin:0 8px 0 0">Record</span>${esc(p)}</li>`).join('')}</ul>` : ''}
       ${pend ? `<p class="tx">${pend} série${pend > 1 ? 's' : ''} non validée${pend > 1 ? 's' : ''} : ${pend > 1 ? 'elles ne seront pas enregistrées' : 'elle ne sera pas enregistrée'}.</p>` : ''}
       ${changed ? `<button class="chk" data-act="tgUpd"><span class="sw" id="updsw"></span>Mettre à jour la routine « ${esc(r.name)} » avec cette séance</button>` : ''}
@@ -817,6 +911,17 @@ const A = {
   pkm: el => { pk.m = el.dataset.m; $('#pkm').innerHTML = chips('pkm', pk.m); pkRender(); },
   pkTog: el => { const id = el.dataset.id; if (!pk.multi) { resolveSheet([id]); return; } const i = pk.sel.indexOf(id); if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push(id); pkRender(); },
   pkOk: () => resolveSheet(pk.sel.slice()),
+  pkQuick: el => { const x = pk.quick[+el.dataset.i]; resolveSheet([...pk.sel, { id: x.ex.id, sets: x.sets, reps: x.reps, w: x.w }]); },
+  pkQuickAll: () => resolveSheet([...pk.sel, ...pk.quick.filter(x => x.ex).map(x => ({ id: x.ex.id, sets: x.sets, reps: x.reps, w: x.w }))]),
+  newExQ: async el => {
+    const x = pk.quick[+el.dataset.i], res = sheetRes, sel = pk.sel.slice(); sheetRes = null;
+    const name = x.q ? x.q.charAt(0).toUpperCase() + x.q.slice(1) : x.seg;
+    const id = await exForm(name);
+    if (res) res(id ? [...sel, { id, sets: x.sets, reps: x.reps, w: x.w }] : (sel.length ? sel : null));
+  },
+  navr: el => { closeSheet(); closePad(); history.replaceState(null, '', '#/' + el.dataset.to); render(); scrollTo(0, 0); },
+  setAcc: el => { db.settings.accent = el.dataset.k; applyAccent(); save(); render(); },
+  padSet: el => { const c = padCtx(); if (!c) return; const v = +el.dataset.v; c.st[pad.f] = v; pad.buf = rawOf(v, pad.f); pad.fresh = true; save(); update(); },
   newEx: async () => {
     const res = sheetRes, sel = pk.sel.slice(); sheetRes = null;
     const id = await exForm(pk.q);
@@ -870,7 +975,7 @@ const A = {
   rSets: el => { const x = draft.items[+el.dataset.i]; x.sets = Math.min(12, Math.max(1, x.sets + +el.dataset.v)); render(); },
   rMove: el => { const i = +el.dataset.i, j = i + +el.dataset.v, L = draft.items; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; render(); },
   rDel: el => { draft.items.splice(+el.dataset.i, 1); render(); },
-  rAdd: async () => { const ids = await pickExercises(true); if (ids && ids.length) { ids.forEach(id => draft.items.push({ ex: id, sets: 3, reps: '' })); render(); } },
+  rAdd: async () => { const ids = await pickExercises(true); if (ids && ids.length) { ids.map(spec).forEach(x => draft.items.push({ ex: x.id, sets: x.sets || 3, reps: x.reps ? String(x.reps) : '' })); render(); } },
   rSave: () => { const r = saveDraft(); if (r) { draft = null; toast('Routine enregistrée'); go('home'); } },
   rStart: () => { const r = saveDraft(); if (!r) return; draft = null; if (db.active) { toast('Une séance est déjà en cours'); go('wk'); return; } startWorkout(r.id); },
   rRemove: async () => { if (!await ask('Supprimer la routine ?', 'Les séances déjà faites restent dans l’historique.', 'Supprimer', true)) return; db.routines = db.routines.filter(r => r.id !== draft.id); draft = null; save(true); go('home'); },
@@ -883,7 +988,7 @@ const A = {
   setPlate: el => { const v = +el.dataset.v, P = db.settings.plates, i = P.indexOf(v); if (i >= 0) P.splice(i, 1); else P.push(v); P.sort((x, y) => y - x); save(); render(); },
   export: async () => {
     write();
-    const data = JSON.stringify({ ...db, active: null, timer: null, exportedAt: new Date().toISOString() });
+    const data = JSON.stringify({ ...db, active: null, timer: null, ai: { key: '', model: db.ai ? db.ai.model : '' }, exportedAt: new Date().toISOString() });
     const name = `j2gym-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([data], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Sauvegarde J2gym' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -896,7 +1001,7 @@ const A = {
       const f = i.files[0]; if (!f) return;
       let d; try { d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.sessions)) throw new Error('format'); } catch (e) { toast('Fichier de sauvegarde invalide'); return; }
       if (!await ask('Remplacer les données ?', `La sauvegarde contient ${plural(d.sessions.length, 'séance')}. Les données actuelles de ce téléphone seront remplacées.`, 'Importer', true)) return;
-      d.active = null; d.timer = null; delete d.exportedAt; db = normalize(d); rev++; save(true); toast('Sauvegarde importée'); go('home');
+      const key = db.ai; d.active = null; d.timer = null; delete d.exportedAt; db = normalize(d); if (!db.ai.key && key && key.key) db.ai = key; rev++; save(true); applyAccent(); toast('Sauvegarde importée'); go('home');
     };
     i.click();
   },
@@ -920,6 +1025,7 @@ document.addEventListener('input', ev => {
   else if (k === 'pkq') { pk.q = t.value; pkRender(); }
   else if (k === 'rname' && draft) draft.name = t.value;
   else if (k === 'reps' && draft) draft.items[+t.dataset.i].reps = t.value;
+  else hook('input', k, t);
 });
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#sheets').innerHTML) { closeSheet(); return; }
@@ -938,13 +1044,30 @@ window.addEventListener('pagehide', write);
 /* ---------- démarrage ---------- */
 load();
 if (db.timer && Date.now() - db.timer.end > 15000) db.timer = null;
-if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/' + (db.active ? 'wk' : 'home'));
-render();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  /* nouvelle version publiée : on recharge tout seul, sauf en pleine séance */
-  const hadCtl = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !db.active) location.reload(); });
-}
+applyAccent();
+window.J2 = {
+  get db() { return db; }, set db(v) { db = normalize(v); rev++; },
+  M, EQ, TYPES, A, VIEWS, P,
+  on: (name, f) => { (HOOKS[name] = HOOKS[name] || []).push(f); }, hook,
+  $, esc, ic, fk, nf, nf1, clock, dur, vol, plural, uid, clone, norm, DF, dayStart, weekStart, ago, isoWeek, pad2,
+  save, write, render, update, go, toast, openSheet, closeSheet, resolveSheet, ask, promptText, pickRest,
+  sheet: (html, cls) => new Promise(res => { openSheet(html, cls); sheetRes = res; }),
+  get sheetRes() { return sheetRes; }, set sheetRes(v) { sheetRes = v; }, set sheetCleanup(f) { sheetCleanup = f; },
+  after: f => after.push(f), get route() { return route; }, head, suiviHead, chips,
+  exById, searchEx, newItem, itemFromSpec, blankSet, pickExercises, exForm, startWorkout, lastWeight, burnKcal,
+  sessVol, workSets, prPass, e1rm, setTxt, bumpRev: () => { rev++; }, unlockAudio
+};
 window.J2GYM = { get db() { return db; }, render, go };
+function boot() {
+  if (!location.hash || location.hash === '#') history.replaceState(null, '', '#/' + (db.active ? 'wk' : 'home'));
+  hook('start');
+  render();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    /* nouvelle version publiée : on recharge tout seul, sauf en pleine séance */
+    const hadCtl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !db.active) location.reload(); });
+  }
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
 })();
