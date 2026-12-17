@@ -667,7 +667,7 @@ J.on('homeTop', () => {
 });
 J.on('settings', () => `<div class="sec"><span class="lb ink">Profil</span></div>
   <div class="card" style="padding:0"><button class="srow2" data-act="nav" data-to="profil"><div class="t"><b>Profil &amp; objectif</b><span>${prof() ? esc(`${prof().sex === 'f' ? 'Femme' : 'Homme'} · ${ageNow()} ans · ${prof().cm} cm · ${fk(kgNow())} kg`) : 'Poids, âge, taille, activité'}</span></div>${ic('right')}</button></div>`);
-J.on('start', () => { if (!prof() && !D().settings.onbDone && !D().active && /^#?\/?(home)?$/.test(location.hash.replace(/^#\//, ''))) history.replaceState(null, '', '#/profil'); });
+/* l'app s'ouvre toujours sur l'accueil : le profil est proposé par une carte en haut de l'accueil */
 J.on('input', (k, t) => {
   if (k === 'fsq' && fs) {
     fs.q = t.value; clearTimeout(fsT);
