@@ -61,7 +61,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '15';
+const APP_V = '16';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -119,7 +119,8 @@ function normalize(d) {
   if (s0.accent && !s0.theme) d.settings.theme = s0.accent === 'jaune' ? 'salle' : 'bois';   /* ancien réglage « couleur » */
   delete d.settings.accent;
   if (!THEMES[d.settings.theme]) d.settings.theme = 'bois';
-  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends', 'maxes', 'leagues', 'shares']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends', 'maxes', 'leagues', 'shares', 'programs']) if (!Array.isArray(d[k])) d[k] = [];
+  d.programs = d.programs.filter(p => p && p.id && Array.isArray(p.rids));
   d.leagues = d.leagues.filter(l => l && /^[A-Z0-9]{8}$/.test(l.lg)).map(l => ({ ...l, m: Array.isArray(l.m) ? l.m : [], p: Array.isArray(l.p) ? l.p : [] }));
   d.shares = d.shares.filter(s => s && /^[A-Z0-9]{8}$/.test(s.sh));
   d.maxes.sort((a, b) => a.t - b.t);
@@ -160,7 +161,7 @@ const exById = id => db.exercises.find(e => e.id === id) || { ...GONE, id };
 const fieldsOf = e => e.type === 'dur' ? ['d'] : ['w', 'r'];
 const COL = { w: e => e.type === 'bw' ? '+kg' : 'kg', r: () => 'Reps', d: () => 'Durée' };
 const PADL = { w: e => e.type === 'bw' ? 'Lest · kg' : 'Charge · kg', r: () => 'Répétitions', d: () => 'Durée · secondes' };
-const restOf = it => { const e = exById(it.ex); return e.rest ?? db.settings.rest; };
+const restOf = it => { if (it.rest != null) return it.rest; const e = exById(it.ex); return e.rest ?? db.settings.rest; };   /* it.rest : repos fixé par la routine (programmes) */
 const blankSet = (t = 'n') => ({ t, w: null, r: null, d: null, done: false });
 const kindOf = st => st.t === 'w' ? 'w' : 'n';
 function valid(st, e) { if (e.type === 'dur') return st.d > 0; if (e.type === 'bw') return st.r > 0; return st.w != null && st.w >= 0 && st.r > 0; }
@@ -330,7 +331,7 @@ function render() {
 }
 const update = () => { render(); renderPad(); };
 function renderTabs() {
-  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', coach: 'coach' };
+  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', prog: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', coach: 'coach' };
   document.querySelectorAll('#tabs [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === map[route[0]]));
   $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
 }
@@ -367,6 +368,7 @@ function vHome() {
   const ms = Object.entries(mc).sort((a, b) => b[1] - a[1]), mx = ms.length ? ms[0][1] : 1;
   const last = db.sessions[db.sessions.length - 1];
   const a = db.active;
+  const inProg = new Set(db.programs.flatMap(p => p.rids)), rts = db.routines.filter(r => !inProg.has(r.id));   /* les séances des programmes sont dans leur carte */
   return `
   ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="aide" aria-label="Comment ça marche">?</button><button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
   ${hook('homeStart')}
@@ -374,15 +376,16 @@ function vHome() {
   <div class="card">
     <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
     <div class="week">${week}</div>
-    ${wk.length ? `<div class="kpis"><div><b>${vol(vt)}</b><span>Volume</span></div><div><b>${st}</b><span>Séries</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>` : ''}
+    ${wk.length ? `<div class="kpis"><div><b>${volOrReps(wk)[0]}</b><span>${volOrReps(wk)[1]}</span></div><div><b>${st}</b><span>Séries</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>` : ''}
   </div>
   ${hook('homeQuick', ws)}
   ${a ? '' : hook('homePlan')}
   ${hook('homeFast')}
   ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
+  ${hook('homeProg')}
   ${hook('homeMid')}
   <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
-  <div class="stack">${db.routines.map(rtCard).join('') || '<div class="card empty"><b>Aucune routine</b>Crée ton programme pour démarrer en un geste.</div>'}</div>
+  <div class="stack">${rts.map(rtCard).join('') || (db.programs.length ? '' : '<div class="card empty"><b>Aucune routine</b>Crée ta routine, ou choisis un programme tout prêt.</div>')}</div>
   ${ms.length ? `<div class="sec"><span class="lb ink">Séries par muscle · semaine</span></div><div class="card mus">${ms.map(([m, n]) => `<span>${M[m]}</span><div class="bar"><i style="width:${Math.round(n / mx * 100)}%"></i></div><b>${n}</b>`).join('')}</div>` : ''}
   ${last ? `<div class="sec"><span class="lb ink">Dernière séance</span><button class="lk" data-act="nav" data-to="hist">Historique</button></div>${histCard(last)}` : ''}`;
 }
@@ -392,10 +395,13 @@ function rtCard(r) {
     <button class="icb ed" data-act="nav" data-to="r/${r.id}" aria-label="Modifier ${esc(r.name)}">${ic('edit')}</button>
     <button class="go" data-act="start" data-id="${r.id}" aria-label="Démarrer ${esc(r.name)}">→</button></div>`;
 }
+/* séances au poids du corps : pas de « 0 kg », on compte les reps */
+const repsOf = s => s.items.reduce((n, it) => n + it.sets.reduce((a, x) => a + (x.t !== 'w' && x.r > 0 ? x.r : 0), 0), 0);
+function volOrReps(L) { const v = L.reduce((x, s) => x + sessVol(s), 0); if (v > 0) return [vol(v), 'Volume']; const r = L.reduce((x, s) => x + repsOf(s), 0); return [r ? fk(r) : '–', 'Reps']; }
 function histCard(s) {
-  const pr = (prPass().by[s.id] || {}).count || 0, d = new Date(s.start);
+  const pr = (prPass().by[s.id] || {}).count || 0, d = new Date(s.start), [vv, vl] = volOrReps([s]);
   return `<button class="card hs" data-act="nav" data-to="s/${s.id}"><div class="date"><span class="ser">${d.getDate()}</span><span>${DF.wd.format(d).replace('.', '')}</span></div>
-  <div class="t"><b>${esc(s.name)}</b>${pr ? `<span class="pr">${pr} PR</span>` : ''}<p class="m">${dur((s.end - s.start) / 1000)} · ${vol(sessVol(s))} · ${workSets(s)} séries</p>
+  <div class="t"><b>${esc(s.name)}</b>${pr ? `<span class="pr">${pr} PR</span>` : ''}<p class="m">${dur((s.end - s.start) / 1000)}${vv !== '–' ? ' · ' + vv + (vl === 'Reps' ? ' reps' : '') : ''} · ${workSets(s)} séries</p>
   <ul>${s.items.slice(0, 5).map(it => { const e = exById(it.ex); return `<li>${it.sets.length} × ${esc(e.name)} <i>· ${bestSetTxt(it, e)}</i></li>`; }).join('')}${s.items.length > 5 ? `<li class="dim">+ ${s.items.length - 5} autres</li>` : ''}</ul></div></button>`;
 }
 
@@ -414,7 +420,7 @@ function startWorkout(rid) {
   if (db.active) { go('wk'); return; }
   const r = rid && db.routines.find(x => x.id === rid);
   db.active = { id: uid(), name: r ? r.name : autoName(), routine: r ? r.id : null, start: Date.now(), items: [] };
-  if (r) r.items.forEach(x => db.active.items.push(newItem(x.ex, x.sets, x.reps)));
+  if (r) r.items.forEach(x => { const it = newItem(x.ex, x.sets, x.reps); if (x.rest > 0) it.rest = x.rest; db.active.items.push(it); });
   if (!askedPersist && navigator.storage && navigator.storage.persist) { askedPersist = true; navigator.storage.persist().catch(() => {}); }
   unlockAudio(); save(true); go('wk');
 }
@@ -734,7 +740,7 @@ function vSession(id) {
   return `<div class="topbar"><button class="back" data-act="back">${ic('left')}Retour</button></div>
   <div class="lrow"><span class="lb">${esc(DF.long.format(s.start))}</span><span class="lb">${DF.time.format(s.start)}</span></div>
   <h1 class="h1" style="margin:12px 0 16px">${esc(s.name)}</h1>
-  <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${vol(sessVol(s))}</b><span>Volume</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
+  <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${volOrReps([s])[0]}</b><span>${volOrReps([s])[1]}</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
   ${burnLine((s.end - s.start) / 1000)}
   ${s.items.map((it, ii) => { const e = exById(it.ex); return `<div class="card dx"><div class="hd2"><b>${esc(e.name)}</b><span class="lb">${M[e.muscle] || ''}</span></div><table>${it.sets.map((st, si) => {
     const lab = st.t === 'w' ? 'é' : st.t === 'd' ? 'd' : st.t === 'f' ? 'f' : setNumber(it, si);
@@ -872,10 +878,10 @@ function vRoutine(id) {
     draft = clone(r); draft._for = id;
   }
   return `<div class="topbar"><button class="back" data-act="back">${ic('left')}Retour</button><button class="btn plain" style="min-height:46px" data-act="rSave">Enregistrer</button></div>
-  <span class="lb">${id === 'new' ? 'Nouvelle routine' : 'Routine'}</span>
+  ${(() => { const pg = id !== 'new' && db.programs.find(p => p.rids.includes(id)); return `<span class="lb">${id === 'new' ? 'Nouvelle routine' : pg ? 'Séance · ' + esc(pg.name) : 'Routine'}</span>`; })()}
   <input class="inp rname" type="text" placeholder="Nom (ex. Push)" value="${esc(draft.name)}" data-in="rname" aria-label="Nom de la routine" autocomplete="off">
   <div class="sec"><span class="lb ink">${plural(draft.items.length, 'exercice')}</span></div>
-  <div class="card" style="padding:0">${draft.items.map((x, i) => { const e = exById(x.ex); return `<div class="ri"><div class="rh"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}</span></div><button class="icb" data-act="rDel" data-i="${i}" aria-label="Retirer ${esc(e.name)}">${ic('x')}</button></div>
+  <div class="card" style="padding:0">${draft.items.map((x, i) => { const e = exById(x.ex); return `<div class="ri"><div class="rh"><div class="t"><b>${esc(e.name)}</b><span>${M[e.muscle] || ''} · ${EQ[e.equip] || ''}${x.rest > 0 ? ' · repos ' + restLabel(x.rest) : ''}</span></div><button class="icb" data-act="rDel" data-i="${i}" aria-label="Retirer ${esc(e.name)}">${ic('x')}</button></div>
     <div class="ctl"><div class="step"><button data-act="rSets" data-i="${i}" data-v="-1" aria-label="Une série de moins">−</button><b>${plural(x.sets, 'série')}</b><button data-act="rSets" data-i="${i}" data-v="1" aria-label="Une série de plus">+</button></div>
     <input class="reps" type="text" placeholder="reps" value="${esc(x.reps || '')}" data-in="reps" data-i="${i}" aria-label="Objectif de reps" autocomplete="off">
     <div class="mv"><button data-act="rMove" data-i="${i}" data-v="-1" aria-label="Monter" ${i ? '' : 'disabled'}>${ic('up')}</button><button data-act="rMove" data-i="${i}" data-v="1" aria-label="Descendre" ${i < draft.items.length - 1 ? '' : 'disabled'}>${ic('down')}</button></div></div></div>`; }).join('') || '<div class="empty"><b>Aucun exercice</b>Ajoute les exercices de ta routine.</div>'}</div>
@@ -886,7 +892,7 @@ function saveDraft() {
   if (!draft) return null;
   const name = draft.name.trim();
   if (!name) { toast('Donne un nom à la routine'); return null; }
-  const r = { id: draft.id, name, items: draft.items.map(x => ({ ex: x.ex, sets: x.sets, reps: (x.reps || '').trim() })) };
+  const r = { id: draft.id, name, items: draft.items.map(x => ({ ex: x.ex, sets: x.sets, reps: (x.reps || '').trim(), ...(x.rest > 0 ? { rest: x.rest } : {}) })) };
   const i = db.routines.findIndex(x => x.id === r.id);
   if (i >= 0) db.routines[i] = r; else db.routines.push(r);
   save(true); return r;
@@ -961,8 +967,12 @@ const A = {
   timerMenu: async () => { unlockAudio(); const v = await pickRest(null, 'Lancer un minuteur'); if (typeof v === 'number' && v > 0) { startRest(v, null); save(); } },
   restPick: async el => {
     const ii = +el.closest('[data-ii]').dataset.ii, it = db.active.items[ii], e = exById(it.ex);
-    const v = await pickRest(restOf(it), 'Repos · ' + e.name, `<p class="tx">Mémorisé pour cet exercice, à chaque séance.</p><button class="ghost wide" style="margin-bottom:10px" data-act="restVal" data-v="-1">Repos par défaut (${restLabel(db.settings.rest)})</button>`);
-    if (v == null) return; e.rest = v === 'default' ? null : v; save(); update();
+    const rt = it.rest != null && db.active.routine ? db.routines.find(x => x.id === db.active.routine) : null, ri = rt && rt.items.find(x => x.ex === it.ex && x.rest > 0);
+    const v = await pickRest(restOf(it), 'Repos · ' + e.name, `<p class="tx">${ri ? `Mémorisé pour cet exercice dans « ${esc(rt.name)} ».` : 'Mémorisé pour cet exercice, à chaque séance.'}</p><button class="ghost wide" style="margin-bottom:10px" data-act="restVal" data-v="-1">Repos par défaut (${restLabel(it.rest != null ? e.rest ?? db.settings.rest : db.settings.rest)})</button>`);
+    if (v == null) return;
+    if (it.rest != null) { if (v === 'default') { delete it.rest; if (ri) delete ri.rest; } else { it.rest = v; if (ri) ri.rest = v; } }
+    else e.rest = v === 'default' ? null : v;
+    save(); update();
   },
   restAdd: el => {
     const t = db.timer; if (!t) return; const v = +el.dataset.v, now = Date.now();
@@ -1005,7 +1015,7 @@ const A = {
     const prs = []; a.items.forEach(it => { const e = exById(it.ex), i = itemFlags(e, it.sets, prBase(it.ex), x => x.done).indexOf(true); if (i >= 0) prs.push(`${e.name} · ${setTxt(it.sets[i], e)}`); });
     updR = false;
     openSheet(`<div class="sh"><b class="h2">${a.editing ? 'Enregistrer les modifications' : 'Terminer la séance'}</b></div>
-      <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${vol(sessVol(s))}</b><span>Volume</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
+      <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${volOrReps([s])[0]}</b><span>${volOrReps([s])[1]}</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
       ${burnLine((s.end - s.start) / 1000)}
       ${prs.length ? `<ul class="prl">${prs.map(p => `<li><span class="pr" style="margin:0 8px 0 0">Record</span>${esc(p)}</li>`).join('')}</ul>` : ''}
       ${pend ? `<p class="tx">${pend} série${pend > 1 ? 's' : ''} non validée${pend > 1 ? 's' : ''} : ${pend > 1 ? 'elles ne seront pas enregistrées' : 'elle ne sera pas enregistrée'}.</p>` : ''}
@@ -1149,9 +1159,9 @@ const A = {
   rMove: el => { const i = +el.dataset.i, j = i + +el.dataset.v, L = draft.items; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; render(); },
   rDel: el => { draft.items.splice(+el.dataset.i, 1); render(); },
   rAdd: async () => { const ids = await pickExercises(true); if (ids && ids.length) { ids.map(spec).forEach(x => draft.items.push({ ex: x.id, sets: x.sets || 3, reps: x.reps ? String(x.reps) : '' })); render(); } },
-  rSave: () => { const r = saveDraft(); if (r) { draft = null; toast('Routine enregistrée'); go('home'); } },
+  rSave: () => { const r = saveDraft(); if (r) { draft = null; toast('Routine enregistrée'); const pg = db.programs.find(p => p.rids.includes(r.id)); go(pg ? 'prog/' + pg.id : 'home'); } },
   rStart: () => { const r = saveDraft(); if (!r) return; draft = null; if (db.active) { toast('Une séance est déjà en cours'); go('wk'); return; } startWorkout(r.id); },
-  rRemove: async () => { if (!await ask('Supprimer la routine ?', 'Les séances déjà faites restent dans l’historique.', 'Supprimer', true)) return; db.routines = db.routines.filter(r => r.id !== draft.id); draft = null; save(true); go('home'); },
+  rRemove: async () => { if (!await ask('Supprimer la routine ?', 'Les séances déjà faites restent dans l’historique.', 'Supprimer', true)) return; const pg = db.programs.find(p => p.rids.includes(draft.id)); if (pg) pg.rids = pg.rids.filter(x => x !== draft.id); db.routines = db.routines.filter(r => r.id !== draft.id); draft = null; save(true); go(pg ? 'prog/' + pg.id : 'home'); },
 
   /* réglages */
   setRest: async () => { const v = await pickRest(db.settings.rest, 'Repos par défaut'); if (typeof v === 'number') { db.settings.rest = v; save(); render(); } },

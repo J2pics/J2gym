@@ -383,6 +383,9 @@ function planCtx() {
   if (P && db.plan) { const W = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
     const w = db.plan.week.map((L, i) => L.map(P.lab).filter(Boolean).length ? W[i] + ' : ' + L.map(P.lab).filter(Boolean).map(x => x.n).join(' + ') : '').filter(Boolean);
     if (w.length) out.semaine_type = w; }
+  const pg = J.prog && J.prog.active();
+  if (pg) { const st = J.prog.stats(pg); out.programme_en_cours = { nom: pg.name, niveau: pg.lvl, semaine: st.wk + ' sur ' + pg.weeks, seances_faites: st.done,
+    seances: pg.rids.map(id => db.routines.find(r => r.id === id)).filter(Boolean).map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name + ' ' + x.sets + '×' + (x.reps || '?')).join(', ')) }; }
   return out;
 }
 /* dépenses (pas, sport) des 7 derniers jours, eau du jour, rangs de maîtrise */
@@ -687,7 +690,7 @@ J.VIEWS.coach = vCoach;
   if (vv) { vv.addEventListener('resize', fix); vv.addEventListener('scroll', fix); }
   document.addEventListener('focusin', fix); document.addEventListener('focusout', () => setTimeout(fix, 80));
 })();
-J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide, diagnose, mLabel, MODELS, context };
+J.ai = { gemini, ready, hasKey: ready, offer, ownKey, adult, testKey, openGuide, diagnose, mLabel, MODELS, context, loadingSheet, errorSheet, stillLoading, needAI };
 /* l'app a été rechargée pendant le guide (iPhone qui revient de Safari) : on reprend à la même étape */
 setTimeout(() => {
   let st = 0; try { st = +localStorage.getItem(GKEY) || 0; } catch (e) { /* rien */ }

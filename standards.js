@@ -134,7 +134,36 @@ window.J2_STD = {
   'l-sit': H([[5, 2], [10, 3], [20, 4], [30, 5], [45, 6], [60, 7]]),
   /* avant-bras */
   'wrist-curl': W(B, 0.4, 0.5),
-  farmer: H([[20, 1], [40, 2], [60, 3], [90, 4], [120, 5], [180, 6], [240, 7]])
+  farmer: H([[20, 1], [40, 2], [60, 3], [90, 4], [120, 5], [180, 6], [240, 7]]),
+  /* poids du corps : progressions (barèmes plafonnés pour les versions faciles) et figures */
+  'air-squat': R(BWSQ),
+  'bw-lunge': R(REPS),
+  'jump-squat': R([[1, 1], [10, 2], [20, 3], [30, 4], [40, 5], [55, 6], [70, 7]]),
+  'box-pistol': R([[1, 1.5], [5, 2], [10, 2.4], [15, 2.7], [20, 2.9]], 1, null, 'Prochain palier : le pistol squat sans appui (Diamant).'),
+  'wall-sit': H([[30, 1], [60, 2], [90, 3], [120, 4], [180, 5], [240, 6], [300, 7]]),
+  'glute-bridge': R([[1, 1], [15, 2], [30, 3], [45, 4], [60, 5], [80, 6], [100, 7]]),
+  'bw-calf': R(CALF),
+  'knee-pushup': R([[1, 1], [15, 1.5], [30, 2], [50, 2.5]], 0.7, null, 'Prochain palier : les pompes classiques.'),
+  'incline-pushup': R([[1, 1], [20, 1.5], [40, 2], [60, 2.5]], 0.7, null, 'Prochain palier : les pompes classiques.'),
+  'decline-pushup': R([[1, 1], [8, 2], [20, 3], [32, 4], [45, 5], [60, 6], [80, 7]], 0.5),
+  'diamond-pushup': R([[1, 1], [6, 2], [15, 3], [25, 4], [35, 5], [45, 6], [60, 7]], 0.5),
+  'archer-pushup': R([[1, 2], [3, 3], [6, 4], [10, 5], [15, 6], [20, 7]], 0.5),
+  'pike-pushup': R([[1, 1], [5, 2], [12, 3], [20, 3.5], [30, 3.9]], 0.6, null, 'Prochain palier : les pompes en équilibre (HSPU, Émeraude).'),
+  'wall-handstand': H([[10, 1], [20, 1.5], [40, 2], [60, 2.4], [90, 2.7]], 'Prochain palier : l’équilibre sans mur (Diamant).'),
+  'bench-dips': R([[1, 1], [15, 1.5], [30, 2], [50, 2.5]], 0.7, null, 'Prochain palier : les dips aux barres parallèles.'),
+  'inverted-row': R([[1, 1], [8, 2], [15, 3], [22, 4], [30, 5], [40, 6], [50, 7]], 0.6),
+  'band-pullup': R([[1, 1], [8, 1.8], [15, 2.5]], 0.6, null, 'Prochain palier : la traction sans élastique.'),
+  'negative-pullup': R([[1, 1], [5, 1.8], [10, 2.3]], 0.6, null, 'Prochain palier : la traction complète.'),
+  'scap-pullup': R([[1, 1], [10, 1.5], [20, 2]], 0.6, null, 'Prochain palier : les tractions négatives puis complètes.'),
+  'dead-hang': H([[10, 1], [30, 2], [60, 3], [90, 4], [120, 5], [150, 6], [180, 7]]),
+  'superman': R([[1, 1], [15, 1.5], [30, 2], [45, 2.5]], 1, null, 'Exercice d’entretien : barème plafonné.'),
+  'hollow': H([[10, 1], [20, 2], [40, 3], [60, 4], [90, 5], [120, 6], [180, 7]]),
+  'mountain': H([[15, 1], [30, 1.5], [60, 2], [90, 2.5]], 'Exercice cardio : barème plafonné.'),
+  'burpee': R([[1, 1], [10, 2], [20, 3], [30, 4], [40, 5], [55, 6], [70, 7]], 0.9),
+  'tuck-front-lever': H([[3, 3], [8, 3.5], [15, 4], [25, 4.5]], 'Prochain palier : jambes écartées, puis le front lever complet.'),
+  'tuck-planche': H([[3, 3.5], [8, 4], [15, 4.5], [25, 5]], 'Prochain palier : jambes écartées, puis la planche complète.'),
+  'frog-stand': H([[5, 1.5], [15, 2], [30, 2.5], [60, 3]], 'Prochain palier : la planche groupée.'),
+  'tuck-lsit': H([[5, 1], [10, 1.5], [20, 2], [30, 2.5]], 'Prochain palier : le L-sit jambes tendues.')
 };
 
 /* exercices perso : [référence, rapport pour une barre] par muscle × coefficient du matériel */

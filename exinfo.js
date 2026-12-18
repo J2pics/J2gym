@@ -103,7 +103,35 @@ const I = {
   'front-lever': ['ub', 'ab tr bd', 'Suspendu, bras tendus, corps à l’horizontale.|Abaisse les épaules et pousse la barre vers les hanches.|Progresse : jambes groupées, une jambe, puis complet.', 'Plier les bras ou laisser le bassin tomber.'],
   planche: ['fd', 'ch tr ab fo', 'Mains au sol, bras tendus, épaules en avant des mains.|Pousse le sol, dos légèrement arrondi, corps gainé.|Progresse : grenouille, groupé, jambes écartées, puis complet.', 'Plier les coudes.'],
   'l-sit': ['ab qu', 'tr ob', 'Mains au sol ou sur des parallettes, bras tendus.|Pousse les épaules vers le bas, jambes tendues à l’horizontale.|Commence jambes pliées si c’est trop dur.', 'Épaules qui remontent vers les oreilles.'],
-  pistol: ['qu gl', 'ab ca', 'Sur une jambe, l’autre tendue devant.|Descends en contrôlant, genou dans l’axe du pied.|Remonte sans élan (tiens un support au début).', 'Talon qui décolle ou genou qui rentre.']
+  pistol: ['qu gl', 'ab ca', 'Sur une jambe, l’autre tendue devant.|Descends en contrôlant, genou dans l’axe du pied.|Remonte sans élan (tiens un support au début).', 'Talon qui décolle ou genou qui rentre.'],
+  'air-squat': ['qu gl', 'ha ad ab', 'Pieds largeur d’épaules, pointes légèrement ouvertes, bras devant pour l’équilibre.|Descends en poussant les fesses en arrière, genoux dans l’axe des pieds, talons au sol.|Va au moins à la parallèle, puis remonte en poussant dans tout le pied.', 'Genoux qui rentrent vers l’intérieur ou talons qui décollent.'],
+  'bw-lunge': ['qu gl', 'ha ad', 'Grand pas en avant, buste droit, mains sur les hanches.|Descends jusqu’à ce que le genou arrière frôle le sol.|Pousse sur le talon avant pour revenir, puis change de jambe.', 'Genou avant qui part vers l’intérieur.'],
+  'jump-squat': ['qu gl', 'ca ha', 'Descends en squat, bras vers l’arrière.|Saute le plus haut possible en lançant les bras.|Réception souple sur l’avant du pied, genoux fléchis, et enchaîne.', 'Retomber jambes tendues (choc dans les genoux).'],
+  'box-pistol': ['qu gl', 'ab ca', 'Debout devant un banc ou une chaise, sur une jambe, l’autre tendue devant.|Descends lentement jusqu’à t’asseoir sur le banc.|Remonte sans élan ; baisse la hauteur du banc au fil des séances.', 'Se laisser tomber sur le banc au lieu de contrôler la descente.'],
+  'wall-sit': ['qu', 'gl', 'Dos collé au mur, cuisses parallèles au sol, genoux à 90°.|Pieds à plat, genoux au-dessus des chevilles.|Respire calmement et tiens.', 'Poser les mains sur les cuisses pour s’aider.'],
+  'glute-bridge': ['gl', 'ha lb', 'Allongé sur le dos, genoux pliés, pieds à plat près des fesses.|Monte les hanches en serrant les fessiers jusqu’à l’alignement épaules-genoux.|Tiens une seconde en haut, redescends lentement. Plus dur : sur une jambe.', 'Cambrer le bas du dos au lieu de serrer les fessiers.'],
+  'bw-calf': ['ca', '', 'Avant du pied sur une marche, une main au mur pour l’équilibre.|Monte le plus haut possible sur la pointe.|Descends lentement sous le niveau de la marche. Plus dur : sur une jambe.', 'Rebondir en bas avec des demi-répétitions.'],
+  'knee-pushup': ['ch', 'tr fd', 'Genoux au sol, corps aligné des genoux à la tête.|Descends la poitrine près du sol, coudes à environ 45°.|Pousse jusqu’aux bras tendus.', 'Fesses en l’air : le corps doit rester droit.'],
+  'incline-pushup': ['ch', 'tr fd', 'Mains sur un banc, une table ou un mur, corps gainé.|Descends la poitrine vers le support, coudes à environ 45°.|Plus le support est bas, plus c’est dur : baisse-le au fil des séances.', 'Creuser le bas du dos.'],
+  'decline-pushup': ['ch fd', 'tr ab', 'Pieds sur un banc ou une chaise, mains au sol.|Corps gainé, descends la poitrine près du sol.|Pousse fort jusqu’aux bras tendus.', 'Laisser le bassin tomber vers le sol.'],
+  'diamond-pushup': ['tr', 'ch fd', 'Mains rapprochées sous la poitrine, pouces et index en losange.|Descends en gardant les coudes près du corps.|Pousse jusqu’aux bras tendus.', 'Écarter les coudes sur les côtés.'],
+  'archer-pushup': ['ch', 'tr fd', 'Mains très écartées, doigts vers l’extérieur.|Descends vers une main en gardant l’autre bras tendu.|Pousse, puis alterne les côtés.', 'Plier les deux bras pareil (ça redevient une pompe large).'],
+  'pike-pushup': ['fd', 'tr tp', 'Fesses en l’air, corps en V inversé, mains largeur d’épaules.|Descends la tête vers le sol, devant les mains.|Pousse jusqu’aux bras tendus. Plus dur : pieds surélevés.', 'Descendre la poitrine au lieu de la tête (ça devient une pompe).'],
+  'wall-handstand': ['fd', 'tr tp ab', 'Mains à une main du mur, monte les pieds contre le mur.|Bras tendus, pousse le sol, gaine tout le corps.|Tiens en respirant, redescends en contrôlant.', 'Dos très cambré ou bras pliés.'],
+  'bench-dips': ['tr', 'fd ch', 'Mains sur le bord d’un banc ou d’une chaise stable, jambes devant.|Descends en pliant les coudes vers l’arrière, dos près du banc.|Remonte jusqu’aux bras tendus. Plus dur : jambes tendues.', 'Descendre trop bas : douleur à l’avant de l’épaule.'],
+  'inverted-row': ['ub', 'bi bd tp', 'Sous une barre basse (ou une table solide), corps droit, talons au sol.|Tire la poitrine vers la barre en serrant les omoplates.|Redescends bras tendus. Plus dur : pieds surélevés.', 'Laisser les hanches tomber.'],
+  'band-pullup': ['ub', 'bi bd', 'Élastique accroché à la barre, un pied ou un genou dedans.|Tire comme une traction normale, poitrine vers la barre.|Prends un élastique plus fin au fil des semaines.', 'Rebondir sur l’élastique en bas.'],
+  'negative-pullup': ['ub', 'bi bd fo', 'Monte au-dessus de la barre (saut ou chaise), menton au-dessus.|Descends le plus lentement possible : 3 à 5 secondes.|Remonte avec le saut, et recommence.', 'Se laisser tomber : c’est la descente lente qui fait progresser.'],
+  'scap-pullup': ['ub tp', 'fo', 'Suspendu à la barre, bras tendus.|Tire les épaules vers le bas sans plier les coudes : le corps monte de quelques centimètres.|Relâche lentement.', 'Plier les bras.'],
+  'dead-hang': ['fo', 'ub', 'Suspendu à la barre, prise largeur d’épaules.|Épaules légèrement actives, corps immobile.|Tiens le plus longtemps possible.', 'Se balancer.'],
+  'superman': ['lb', 'gl ha', 'Allongé sur le ventre, bras tendus devant.|Décolle bras et jambes du sol en serrant les fessiers.|Tiens deux secondes, redescends.', 'Lever la tête vers le haut : garde le regard vers le sol.'],
+  'hollow': ['ab', 'ob qu', 'Allongé sur le dos, bas du dos collé au sol.|Décolle épaules et jambes tendues, bras tendus derrière la tête.|Plus facile : genoux pliés ou bras le long du corps.', 'Bas du dos qui se décolle du sol.'],
+  'mountain': ['ab', 'qu fd', 'Position de pompe, bras tendus.|Ramène les genoux vers la poitrine en alternant, vite.|Garde les hanches basses.', 'Fesses trop hautes.'],
+  'burpee': ['qu ch', 'fd tr ab gl', 'Accroupi, mains au sol.|Saute en position de pompe et fais une pompe.|Ramène les pieds et saute bras en l’air.', 'Creuser le dos en position de pompe.'],
+  'tuck-front-lever': ['ub', 'ab tr bd', 'Suspendu bras tendus, genoux ramenés contre la poitrine.|Monte le dos à l’horizontale en poussant la barre vers les hanches.|Tiens, dos plat, bras tendus.', 'Plier les bras.'],
+  'tuck-planche': ['fd', 'ch tr ab fo', 'Mains au sol (ou sur des parallettes), bras tendus.|Penche les épaules en avant et décolle les pieds, genoux contre la poitrine.|Pousse le sol, dos rond.', 'Plier les coudes.'],
+  'frog-stand': ['fd', 'tr ab fo', 'Accroupi, mains au sol, genoux posés sur l’arrière des bras.|Penche-toi en avant jusqu’à décoller les pieds.|Tiens en regardant un peu devant toi.', 'Ne pas protéger sa tête : mets un coussin devant toi au début.'],
+  'tuck-lsit': ['ab', 'tr qu', 'Mains au sol ou sur des parallettes, bras tendus.|Pousse les épaules vers le bas et décolle les fesses, genoux pliés.|Tiens, puis tends une jambe quand ça devient facile.', 'Épaules qui remontent vers les oreilles.']
 };
 
 const ZN = { ch: 'Pectoraux', ob: 'Obliques', ab: 'Abdos', bi: 'Biceps', tr: 'Triceps', ne: 'Trapèzes', fd: 'Épaules', bd: 'Arrière des épaules', fo: 'Avant-bras', ad: 'Adducteurs', qu: 'Quadriceps', ca: 'Mollets', tp: 'Trapèzes', ub: 'Dos (grand dorsal)', lb: 'Lombaires', gl: 'Fessiers', ha: 'Ischios' };
@@ -137,17 +165,18 @@ function howCard(e) {
 }
 
 /* ---------- calculateur : disques, échauffement, charges selon les reps ---------- */
-const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
-const PH = { 25: 56, 20: 52, 15: 46, 10: 40, 5: 30, 2.5: 24, 1.25: 20 };
+/* disques et barre : ceux des Réglages (« Ta barre », « Tes disques ») */
+const PLATES = () => { const P = (D().settings.plates || []).filter(v => v > 0); return (P.length ? P : [25, 20, 15, 10, 5, 2.5, 1.25]).slice().sort((a, b) => b - a); };
+const PH = { 25: 56, 20: 52, 15: 46, 10: 40, 5: 30, 2.5: 24, 2: 23, 1.25: 20, 1: 19, 0.5: 16 };
 const PLATE_ID = new Set(['leg-press', 'hack', 'calf-press']);
 const hasPlates = e => ['barre', 'ez', 'smith'].includes(e.equip) || PLATE_ID.has(e.id);
-const stepOf = e => (e.equip === 'halteres' || e.equip === 'kb' ? 2 : e.equip === 'machine' || e.equip === 'poulie' ? 2.5 : 2.5);
-const barOf = e => (PLATE_ID.has(e.id) ? 0 : e.equip === 'ez' ? 10 : e.equip === 'smith' ? 15 : 20);
+const stepOf = e => (e.equip === 'halteres' || e.equip === 'kb' ? 2 : D().settings.step > 0 ? D().settings.step : 2.5);
+const barOf = e => (PLATE_ID.has(e.id) ? 0 : e.equip === 'ez' ? 10 : e.equip === 'smith' ? 15 : D().settings.bar > 0 ? D().settings.bar : 20);
 let cs = null;
 function platesFor(total, bar) {
   let side = (total - bar) / 2; const out = [];
   if (side < -1e-9) return null;
-  for (const p of PLATES) while (side >= p - 1e-9) { out.push(p); side -= p; }
+  for (const p of PLATES()) while (side >= p - 1e-9) { out.push(p); side -= p; }
   return { out, rest: Math.round(side * 2 * 100) / 100 };
 }
 function warmup(W, e) {
@@ -166,7 +195,7 @@ function calcBody() {
     h += `<p class="lb grp">Disques de chaque côté</p>
       <div class="chips cl-bars">${(PLATE_ID.has(e.id) ? [[0, 'Machine (sans barre)']] : [[20, 'Barre 20 kg'], [15, 'Barre 15 kg'], [10, 'Barre EZ 10 kg']]).map(([v, l]) => `<button class="chip ${cs.bar === v ? 'on' : ''}" data-act="calcBar" data-v="${v}">${l}</button>`).join('')}</div>
       ${!P ? `<p class="tx">${W > 0 ? 'Plus léger que la barre seule.' : 'Indique une charge.'}</p>`
-        : `<div class="cl-bar" aria-hidden="true"><i class="sl"></i>${P.out.map(p => `<i class="pl p${String(p).replace('.', '_')}" style="height:${PH[p]}px">${fk(p)}</i>`).join('')}<i class="end"></i></div>
+        : `<div class="cl-bar" aria-hidden="true"><i class="sl"></i>${P.out.map(p => `<i class="pl p${String(p).replace('.', '_')}" style="height:${PH[p] || 18}px">${fk(p)}</i>`).join('')}<i class="end"></i></div>
         <p class="tx">${P.out.length ? Object.entries(P.out.reduce((o, p) => { o[p] = (o[p] || 0) + 1; return o; }, {})).sort((a, b) => b[0] - a[0]).map(([p, n]) => `${n} × ${fk(+p)} kg`).join(' + ') + ' par côté' : 'Barre seule'}${P.rest ? ` · <b>il manque ${fk(P.rest)} kg</b> (pas de disque assez petit)` : ''}</p>`}`;
   }
   const wu = warmup(W, e);

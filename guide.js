@@ -16,16 +16,17 @@ const TIPS = {
   nut: 'Touche « Ajouter » pour chercher un aliment, ou scanne le code-barres. Tes aliments récents s’ajoutent en un geste.',
   rang: 'Chaque exercice a son rang, de Silver à French Monster. Crée ta ligue avec un pseudo pour te comparer à tes potes.',
   plan: 'Ta semaine type se répète toutes les semaines : touche + pour ajouter une routine ou un sport. L’accueil te dira quoi faire chaque jour.',
-  jeune: 'Programme ton rythme une fois : le minuteur se lance tout seul chaque jour. Tu peux aussi démarrer un jeûne à la main.'
+  jeune: 'Programme ton rythme une fois : le minuteur se lance tout seul chaque jour. Tu peux aussi démarrer un jeûne à la main.',
+  prog: 'Choisis un programme tout prêt, crée le tien en 6 choix, ou décris-le à l’IA. Il se range dans ton planning et l’accueil te dit quelle séance faire.'
 };
-J.on('tip', k => (TIPS[k] && !seen()[k] ? `<div class="tip" data-tip="${k}"><span aria-hidden="true">💡</span><p>${esc(TIPS[k])}</p><button class="icb" data-act="tipOk" data-k="${k}" aria-label="J’ai compris">${ic('x')}</button></div>` : ''));
+J.on('tip', k => (TIPS[k] && !seen()[k] ? `<div class="hint" data-tip="${k}"><span aria-hidden="true">💡</span><p>${esc(TIPS[k])}</p><button class="icb" data-act="tipOk" data-k="${k}" aria-label="J’ai compris">${ic('x')}</button></div>` : ''));
 
 /* ---------- accueil : premiers pas ---------- */
 function steps() {
   const d = D(), L = [
     ['profil', 'Remplis ton profil', 'âge, taille, poids : calories et rangs à ta mesure', !!(J.nutr && J.nutr.prof()), 'nav', 'profil'],
     ['seance', 'Fais ta première séance', 'touche « Démarrer » ou la flèche d’une routine', d.sessions.length > 0, 'start', ''],
-    ['plan', 'Programme ta semaine', 'tes jours de séance + rappels', d.plan && d.plan.week.some(x => x.length), 'nav', 'plan'],
+    ['plan', 'Choisis un programme', 'tout prêt, créé par toi ou par l’IA', d.programs.length > 0 || (d.plan && d.plan.week.some(x => x.length)), 'nav', 'prog'],
     ['repas', 'Note un repas', 'recherche ou code-barres', Object.values(d.food || {}).some(x => x && Object.keys(x).length), 'nav', 'nut']
   ];
   if (okAge(15)) L.push(['ligue', 'Défie tes potes', 'crée ta ligue avec ton pseudo', !!d.league || d.leagues.length > 0, 'nav', 'rang']);
@@ -48,7 +49,8 @@ J.on('homeQuick', ws => {
     T.push(['jeune', 'timer', 'Jeûne', !on ? 'Minuteur' : st.k === 'fast' ? 'En cours' : st.k === 'eat' ? 'Repas' : 'Programmé']);
   } else T.push(['ex', 'target', 'Exercices', 'Conseils']);
   T.push(okAge(15) ? ['rang', 'trophy', 'Ligues', d.leagues.length ? plural(d.leagues.length, 'ligue') : 'Défier'] : ['body', 'scale', 'Corps', 'Mesures']);
-  T.push(['aide', 'spark', 'Guide', 'Aide']);
+  const pa = J.prog && J.prog.active();
+  T.splice(1, 0, ['prog', 'note', 'Programme', pa ? 'En cours' : 'Choisir']);
   return `<div class="qa">${T.map(([to, i, l, s]) => `<button data-act="nav" data-to="${to}">${ic(i)}<b>${l}</b><span>${esc(s)}</span></button>`).join('')}</div>`;
 });
 
@@ -57,6 +59,7 @@ function vAide() {
   const S = [
     ['🏋️', 'Faire une séance', ['Touche « Démarrer une séance libre » ou la flèche d’une routine.', 'Touche une case pour noter poids et reps, puis ✓ : le minuteur de repos se lance tout seul.', '« Terminer » enregistre tout : records, rangs et dépenses se mettent à jour.'], 'start', '', 'Démarrer'],
     ['💪', 'Les exercices', ['Suivi › Exercices : touche un exercice pour voir les muscles visés (le bonhomme), comment le faire, ta courbe et tes records.', '« Noter un max » pour enregistrer un record fait ailleurs.', '« Calculer mes charges » : disques à mettre sur la barre et échauffement.'], 'nav', 'ex', 'Voir les exercices'],
+    ['📋', 'Programmes', ['Choisis un programme poids du corps tout prêt (débutant, maison, street workout, muscle-up, figures, sèche…).', '« Créer mon programme » : objectif, niveau, jours, durée, matériel, et il est prêt.', okAge(18) ? '« Créer avec l’IA » : décris ce que tu veux avec tes mots, puis demande des changements.' : 'Chaque séance du programme se modifie comme une routine.'], 'nav', 'prog', 'Les programmes'],
     ['📅', 'Planning', ['Remplis ta semaine type une fois : l’accueil te dit quoi faire chaque jour.', 'Décale ou annule une séance d’un geste.', 'Ajoute les rappels dans l’agenda de ton téléphone.'], 'nav', 'plan', 'Mon planning'],
     ['🥗', 'Nutrition', ['Ajoute ce que tu manges (recherche, code-barres, ou photo avec l’IA).', 'Ton objectif de calories suit tes dépenses : pas, sport, séances.', 'Note ton eau, ton poids et tes mensurations (Corps).'], 'nav', 'nut', 'Nutrition'],
     ...(okAge(18) ? [['⏳', 'Jeûne intermittent', ['Choisis ton rythme (ex. 16:8) et tes heures : le minuteur se lance tout seul chaque jour.', 'Rappels possibles dans ton agenda.', 'Lis « Pour qui ce n’est pas adapté » avant de commencer.'], 'nav', 'jeune', 'Jeûne']] : []),
@@ -70,7 +73,7 @@ function vAide() {
 }
 
 Object.assign(J.A, {
-  tipOk: el => { seen()[el.dataset.k] = 1; J.save(); const t = el.closest('.tip'); if (t) t.remove(); },
+  tipOk: el => { seen()[el.dataset.k] = 1; J.save(); const t = el.closest('.hint'); if (t) t.remove(); },
   tipsReset: () => { D().settings.tips = {}; D().settings.startDone = false; J.save(true); J.toast('Les astuces vont réapparaître'); },
   gsHide: () => { D().settings.startDone = true; J.save(true); J.render(); }
 });

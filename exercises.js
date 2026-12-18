@@ -113,7 +113,36 @@ window.J2_BASE = [
   ['front-lever', 'Front lever (complet)', 'dos', 'pdc', 'dur', 120],
   ['planche', 'Planche complète (street workout)', 'epaules', 'pdc', 'dur', 120],
   ['l-sit', 'L-sit', 'abdos', 'pdc', 'dur', 60],
-  ['pistol', 'Pistol squat', 'quadri', 'pdc', 'bw', 90]
+  ['pistol', 'Pistol squat', 'quadri', 'pdc', 'bw', 90],
+  // Poids du corps : progressions et figures (programmes PDC)
+  ['air-squat', 'Squat au poids du corps', 'quadri', 'pdc', 'bw', 60],
+  ['bw-lunge', 'Fentes au poids du corps', 'quadri', 'pdc', 'bw', 60],
+  ['jump-squat', 'Squat sauté', 'quadri', 'pdc', 'bw', 60],
+  ['box-pistol', 'Pistol squat assisté (sur banc)', 'quadri', 'pdc', 'bw', 75],
+  ['wall-sit', 'Chaise contre le mur', 'quadri', 'pdc', 'dur', 60],
+  ['glute-bridge', 'Pont fessier au sol', 'fessiers', 'pdc', 'bw', 60],
+  ['bw-calf', 'Mollets au poids du corps', 'mollets', 'pdc', 'bw', 45],
+  ['knee-pushup', 'Pompes sur les genoux', 'pecs', 'pdc', 'bw', 60],
+  ['incline-pushup', 'Pompes inclinées (mains surélevées)', 'pecs', 'pdc', 'bw', 60],
+  ['decline-pushup', 'Pompes déclinées (pieds surélevés)', 'pecs', 'pdc', 'bw', 75],
+  ['diamond-pushup', 'Pompes diamant', 'triceps', 'pdc', 'bw', 75],
+  ['archer-pushup', 'Pompes archer', 'pecs', 'pdc', 'bw', 90],
+  ['pike-pushup', 'Pompes piquées (pike)', 'epaules', 'pdc', 'bw', 75],
+  ['wall-handstand', 'Équilibre contre le mur', 'epaules', 'pdc', 'dur', 75],
+  ['bench-dips', 'Dips sur banc ou chaise', 'triceps', 'pdc', 'bw', 60],
+  ['inverted-row', 'Tractions australiennes', 'dos', 'pdc', 'bw', 75],
+  ['band-pullup', 'Tractions assistées (élastique)', 'dos', 'pdc', 'bw', 90],
+  ['negative-pullup', 'Tractions négatives', 'dos', 'pdc', 'bw', 90],
+  ['scap-pullup', 'Tractions scapulaires', 'dos', 'pdc', 'bw', 60],
+  ['dead-hang', 'Suspension à la barre', 'avbras', 'pdc', 'dur', 60],
+  ['superman', 'Superman (lombaires au sol)', 'dos', 'pdc', 'bw', 45],
+  ['hollow', 'Hollow body (gainage creux)', 'abdos', 'pdc', 'dur', 45],
+  ['mountain', 'Mountain climbers', 'abdos', 'pdc', 'dur', 45],
+  ['burpee', 'Burpees', 'quadri', 'pdc', 'bw', 60],
+  ['tuck-front-lever', 'Front lever groupé', 'dos', 'pdc', 'dur', 90],
+  ['tuck-planche', 'Planche groupée', 'epaules', 'pdc', 'dur', 90],
+  ['frog-stand', 'Pose du corbeau (frog stand)', 'epaules', 'pdc', 'dur', 60],
+  ['tuck-lsit', 'L-sit groupé', 'abdos', 'pdc', 'dur', 60]
 ].map(([id, name, muscle, equip, type, rest]) => ({ id, name, muscle, equip, type, rest }));
 
 /* Synonymes pour la recherche et l'ajout rapide (« dc 4x8 80 », « bench », « tirage poitrine »…) */
@@ -139,7 +168,17 @@ window.J2_ALIASES = {
   'russian': 'russian twist rotation', 'wrist-curl': 'avant bras poignet', 'farmer': 'farmer walk marche fermier',
   'muscle-up': 'muscle up mu muscleup', 'muscle-up-band': 'muscle up assiste elastique band mu', 'hspu': 'handstand push up pompes poirier hspu',
   'handstand': 'poirier handstand equilibre mains appui tendu renverse', 'front-lever': 'front lever planche dorsale', 'planche': 'planche street workout full planche',
-  'l-sit': 'l sit lsit equerre', 'pistol': 'pistol squat unijambiste'
+  'l-sit': 'l sit lsit equerre', 'pistol': 'pistol squat unijambiste',
+  'air-squat': 'squat sans poids air squat', 'bw-lunge': 'fente fentes sans poids lunge', 'jump-squat': 'jump squat saute pliometrie',
+  'box-pistol': 'pistol assiste banc chaise unijambiste', 'wall-sit': 'chaise mur wall sit isometrique', 'glute-bridge': 'pont fessier glute bridge releve bassin',
+  'bw-calf': 'mollet marche pointe pieds sans poids', 'knee-pushup': 'pompe pompes genoux', 'incline-pushup': 'pompe pompes inclinee surelevee mur table',
+  'decline-pushup': 'pompe pompes declinee pieds sureleves', 'diamond-pushup': 'pompe pompes diamant serree triceps', 'archer-pushup': 'pompe pompes archer',
+  'pike-pushup': 'pompe pompes pike piquee epaules', 'wall-handstand': 'poirier mur handstand mur equilibre', 'bench-dips': 'dips banc chaise triceps',
+  'inverted-row': 'traction australienne rowing inverse body row', 'band-pullup': 'traction elastique assistee band', 'negative-pullup': 'traction negative excentrique descente lente',
+  'scap-pullup': 'traction scapulaire omoplates scap', 'dead-hang': 'suspension barre dead hang grip', 'superman': 'superman lombaire dos sol',
+  'hollow': 'hollow body gainage creux banane', 'mountain': 'mountain climber grimpeur cardio', 'burpee': 'burpee burpees cardio',
+  'tuck-front-lever': 'front lever groupe tuck', 'tuck-planche': 'planche groupee tuck planche', 'frog-stand': 'corbeau crow frog stand grenouille',
+  'tuck-lsit': 'l sit groupe tuck equerre'
 };
 
 /* Routines proposées au premier lancement (modifiables / supprimables). */
