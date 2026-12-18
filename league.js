@@ -156,10 +156,10 @@ function regItem() {
   return { id: 'reg', name: 'Jours actifs', sc: pw(REG, pw7), pts: REG, vtxt: `${fk(r1(pw7))} jours / semaine`, sub: `${plural(days.size, 'jour')} actif${days.size > 1 ? 's' : ''} sur ${weeks >= 7.9 ? '8 semaines' : plural(Math.round(weeks * 7), 'jour')}`, hl: `${fk(r1(pw7))} j / sem`, fmt: v => `${fk(r1(v))} jours / semaine` };
 }
 const top3 = L => { const a = L.slice(0, 3); return a.length ? a.reduce((n, x) => n + x.sc, 0) / a.length : 0; };
-let memo = null;
+let memo = null, mvRev = 0;
 function ranks() {
   const Ss = D().sessions, Mx = D().maxes || [];
-  const sig = [Ss.length, Ss.length ? Ss[Ss.length - 1].end : 0, Mx.length, Mx.length ? Mx[Mx.length - 1].t + ':' + Mx[Mx.length - 1].w + ':' + Mx[Mx.length - 1].r : 0, JSON.stringify(D().moves).length, D().exercises.length, bw(), fem(), J.nutr.dkey(Date.now())].join('|');
+  const sig = [Ss.length, Ss.length ? Ss[Ss.length - 1].end : 0, Mx.length, Mx.length ? Mx[Mx.length - 1].t + ':' + Mx[Mx.length - 1].w + ':' + Mx[Mx.length - 1].r : 0, mvRev, Object.keys(D().moves).length, D().exercises.length, bw(), fem(), J.nutr.dkey(Date.now())].join('|');
   if (memo && memo.sig === sig && memo.db === D()) return memo.R;
   const ex = exPass(), reg = regItem();
   const I = { f: ex.filter(x => x.kind === 'w'), p: ex.filter(x => x.kind !== 'w'), c: cardioItems(), r: reg ? [reg] : [] };
@@ -248,6 +248,7 @@ function vRang() {
   defs();
   const R = ranks();
   let h = J.suiviHead('rang');
+  h += J.hook('tip', 'rang');
   h += hero(R);
   h += `<div class="rk-grid">${MAST.map(([m, l]) => mCard(m, l, R)).join('')}</div>`;
   h += `<button class="rk-how" data-act="rkHow">${ic('trophy')}<span>Comment marchent les rangs ?</span>${ic('right')}</button>`;
@@ -857,7 +858,7 @@ function checkUp() {
 }
 J.A.rkGo = () => { J.closeSheet(); J.go('rang'); };
 J.on('sessionSaved', () => { checkUp(); schedulePush(1500); });
-J.on('movesChanged', () => { checkUp(); schedulePush(2500); });
+J.on('movesChanged', () => { mvRev++; checkUp(); schedulePush(2500); });
 J.on('maxSaved', () => { checkUp(); schedulePush(1500); });
 J.on('start', () => {
   if (!D().rkSeen || !D().rkSeen.x) D().rkSeen = tiersNow(ranks());

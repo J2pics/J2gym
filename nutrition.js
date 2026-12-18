@@ -592,6 +592,7 @@ function vNut(k) {
     <button class="dl" data-act="nutDay" data-d="0">${isToday ? 'Aujourd’hui' : esc(DF.day.format(fromKey(day)))}</button>
     <button class="icb f" data-act="nutDay" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${ic('right')}</button></div>
   ${prof() ? '' : profileCard()}
+  ${J.hook('tip', 'nut')}
   <div class="card kcal2">
     <div class="krow">${ring(T.kcal, tg)}
       <div class="kst">${tg ? `<button class="kgo" data-act="goalSheet" aria-label="Objectif : ${fk(tg.kcal)} kcal, modifier"><span>Objectif ${ic('edit')}</span><b>${fk(tg.kcal)}</b>${tg.addK ? `<small>dont +${fk(tg.addK)} dépensées</small>` : tg.mode === 'perso' ? '<small>choisi par toi</small>' : ''}</button>` : ''}<div><span>Mangé</span><b>${fk(Math.round(T.kcal))}</b></div></div></div>
@@ -602,6 +603,7 @@ function vNut(k) {
   ${recentStrip()}
   ${journal(list)}
   ${waterCard(day)}
+  ${isToday ? J.hook('nutExtra', day) : ''}
   ${wa ? `<div class="sec"><span class="lb ink">7 derniers jours</span><span class="dim" style="font-size:12.5px">${plural(wa.jours, 'jour')} notés</span></div>
   <div class="card kpis3"><div><b>${fk(wa.kcal)}</b><span>kcal / jour</span></div><div><b>${wa.p} g</b><span>protéines / jour</span></div><div><b>${tg ? sign(wa.kcal - tg.kcal, 0) : '–'}</b><span>vs objectif</span></div></div>` : ''}
   <p class="src">Valeurs : Anses, table Ciqual 2025 · Open Food Facts (ODbL). Les poids des unités (1 banane, 1 tranche…) sont des moyennes.</p>`;

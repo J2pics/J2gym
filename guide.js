@@ -1,0 +1,81 @@
+/* J2shape — prise en main : raccourcis et « Premiers pas » sur l'accueil, page « Comment ça marche » (#/aide),
+   astuces affichées une seule fois par écran (db.settings.tips), entrée dans les Réglages. */
+(() => {
+'use strict';
+const J = window.J2;
+const { esc, ic, plural } = J;
+const D = () => J.db;
+const ageNow = () => (J.nutr && J.nutr.ageNow ? J.nutr.ageNow() : null);
+const okAge = n => { const a = ageNow(); return a != null && a >= n; };
+const seen = () => { const s = D().settings; if (!s.tips || typeof s.tips !== 'object') s.tips = {}; return s.tips; };
+
+/* ---------- astuces (une fois par écran) ---------- */
+const TIPS = {
+  wk: 'Touche une case pour noter le poids et les reps, puis ✓ : le repos démarre tout seul. Le bouton « … » d’un exercice : muscles visés, conseils, note, remplacer.',
+  ex: 'Le bonhomme montre les muscles travaillés (rouge = principal). En dessous : comment bien faire le mouvement, et le calculateur de charges.',
+  nut: 'Touche « Ajouter » pour chercher un aliment, ou scanne le code-barres. Tes aliments récents s’ajoutent en un geste.',
+  rang: 'Chaque exercice a son rang, de Silver à French Monster. Crée ta ligue avec un pseudo pour te comparer à tes potes.',
+  plan: 'Ta semaine type se répète toutes les semaines : touche + pour ajouter une routine ou un sport. L’accueil te dira quoi faire chaque jour.',
+  jeune: 'Programme ton rythme une fois : le minuteur se lance tout seul chaque jour. Tu peux aussi démarrer un jeûne à la main.'
+};
+J.on('tip', k => (TIPS[k] && !seen()[k] ? `<div class="tip" data-tip="${k}"><span aria-hidden="true">💡</span><p>${esc(TIPS[k])}</p><button class="icb" data-act="tipOk" data-k="${k}" aria-label="J’ai compris">${ic('x')}</button></div>` : ''));
+
+/* ---------- accueil : premiers pas ---------- */
+function steps() {
+  const d = D(), L = [
+    ['profil', 'Remplis ton profil', 'âge, taille, poids : calories et rangs à ta mesure', !!(J.nutr && J.nutr.prof()), 'nav', 'profil'],
+    ['seance', 'Fais ta première séance', 'touche « Démarrer » ou la flèche d’une routine', d.sessions.length > 0, 'start', ''],
+    ['plan', 'Programme ta semaine', 'tes jours de séance + rappels', d.plan && d.plan.week.some(x => x.length), 'nav', 'plan'],
+    ['repas', 'Note un repas', 'recherche ou code-barres', Object.values(d.food || {}).some(x => x && Object.keys(x).length), 'nav', 'nut']
+  ];
+  if (okAge(15)) L.push(['ligue', 'Défie tes potes', 'crée ta ligue avec ton pseudo', !!d.league || d.leagues.length > 0, 'nav', 'rang']);
+  return L;
+}
+J.on('homeStart', () => {
+  if (D().settings.startDone) return '';
+  const L = steps(), n = L.filter(x => x[3]).length;
+  if (n === L.length) return '';
+  return `<div class="card gs"><div class="gs-h"><span class="lb">Premiers pas · ${n}/${L.length}</span><button class="lk" data-act="gsHide">Masquer</button></div>
+    <div class="gs-bar"><i style="width:${Math.round(n / L.length * 100)}%"></i></div>
+    ${L.map(([k, t, sub, done, act, to]) => `<button class="gs-r ${done ? 'ok' : ''}" data-act="${done ? 'nav' : act}" data-to="${done ? (to || 'hist') : to}"><span class="ck">${done ? ic('check') : ''}</span><span class="t"><b>${t}</b><span>${sub}</span></span>${done ? '' : ic('right')}</button>`).join('')}</div>`;
+});
+/* ---------- accueil : raccourcis ---------- */
+J.on('homeQuick', ws => {
+  const d = D(), n = J.plan ? J.plan.weekMarks(ws).filter(Boolean).length : 0;
+  const T = [['plan', 'cal', 'Planning', n ? `${n} j prévu${n > 1 ? 's' : ''}` : 'À remplir']];
+  if (J.fast && J.fast.adult()) {
+    const st = J.fast.status(), on = d.fast && (d.fast.cur || d.fast.plan.on);
+    T.push(['jeune', 'timer', 'Jeûne', !on ? 'Minuteur' : st.k === 'fast' ? 'En cours' : st.k === 'eat' ? 'Repas' : 'Programmé']);
+  } else T.push(['ex', 'target', 'Exercices', 'Conseils']);
+  T.push(okAge(15) ? ['rang', 'trophy', 'Ligues', d.leagues.length ? plural(d.leagues.length, 'ligue') : 'Défier'] : ['body', 'scale', 'Corps', 'Mesures']);
+  T.push(['aide', 'spark', 'Guide', 'Aide']);
+  return `<div class="qa">${T.map(([to, i, l, s]) => `<button data-act="nav" data-to="${to}">${ic(i)}<b>${l}</b><span>${esc(s)}</span></button>`).join('')}</div>`;
+});
+
+/* ---------- page « Comment ça marche » ---------- */
+function vAide() {
+  const S = [
+    ['🏋️', 'Faire une séance', ['Touche « Démarrer une séance libre » ou la flèche d’une routine.', 'Touche une case pour noter poids et reps, puis ✓ : le minuteur de repos se lance tout seul.', '« Terminer » enregistre tout : records, rangs et dépenses se mettent à jour.'], 'start', '', 'Démarrer'],
+    ['💪', 'Les exercices', ['Suivi › Exercices : touche un exercice pour voir les muscles visés (le bonhomme), comment le faire, ta courbe et tes records.', '« Noter un max » pour enregistrer un record fait ailleurs.', '« Calculer mes charges » : disques à mettre sur la barre et échauffement.'], 'nav', 'ex', 'Voir les exercices'],
+    ['📅', 'Planning', ['Remplis ta semaine type une fois : l’accueil te dit quoi faire chaque jour.', 'Décale ou annule une séance d’un geste.', 'Ajoute les rappels dans l’agenda de ton téléphone.'], 'nav', 'plan', 'Mon planning'],
+    ['🥗', 'Nutrition', ['Ajoute ce que tu manges (recherche, code-barres, ou photo avec l’IA).', 'Ton objectif de calories suit tes dépenses : pas, sport, séances.', 'Note ton eau, ton poids et tes mensurations (Corps).'], 'nav', 'nut', 'Nutrition'],
+    ...(okAge(18) ? [['⏳', 'Jeûne intermittent', ['Choisis ton rythme (ex. 16:8) et tes heures : le minuteur se lance tout seul chaque jour.', 'Rappels possibles dans ton agenda.', 'Lis « Pour qui ce n’est pas adapté » avant de commencer.'], 'nav', 'jeune', 'Jeûne']] : []),
+    ['🏆', 'Rangs, amis et ligues', ['Chaque exercice a un rang, de Silver à French Monster.', okAge(15) ? 'Crée ta ligue avec un pseudo, invite tes potes avec le lien ou le code.' : 'Le classement en ligne s’ouvre à 15 ans.', 'Partage ton planning ou une séance depuis Planning ou l’historique.'], 'nav', 'rang', 'Mes rangs'],
+    ...(okAge(18) ? [['🤖', 'Coach IA', ['Pose tes questions muscu ou nutrition, il connaît tes séances.', 'Il faut une clé Gemini gratuite : le guide te montre comment l’obtenir.'], 'nav', 'coach', 'Coach']] : []),
+    ['💾', 'Tes données', ['Tout reste sur ton téléphone, sans compte.', 'Exporte une sauvegarde de temps en temps (Réglages), surtout avant de changer de téléphone.'], 'nav', 'set', 'Réglages']
+  ];
+  return J.head('Comment ça marche', '', { back: true, sub: 'J2shape en 1 minute' })
+    + S.map(([e, t, L, act, to, b]) => `<div class="card ga"><div class="ga-h"><span class="e" aria-hidden="true">${e}</span><b class="h2">${t}</b></div><ul>${L.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="ghost wide" data-act="${act}" data-to="${to}">${b}</button></div>`).join('')
+    + `<button class="ghost wide" data-act="tipsReset" style="margin-top:6px">Revoir les astuces</button>`;
+}
+
+Object.assign(J.A, {
+  tipOk: el => { seen()[el.dataset.k] = 1; J.save(); const t = el.closest('.tip'); if (t) t.remove(); },
+  tipsReset: () => { D().settings.tips = {}; D().settings.startDone = false; J.save(true); J.toast('Les astuces vont réapparaître'); },
+  gsHide: () => { D().settings.startDone = true; J.save(true); J.render(); }
+});
+J.on('settings', () => `<div class="sec"><span class="lb ink">Aide</span></div>
+  <div class="card" style="padding:0"><button class="srow2" data-act="nav" data-to="aide"><div class="t"><b>Comment ça marche</b><span>Le guide de l’app en 1 minute</span></div>${ic('right')}</button>
+  <button class="srow2" data-act="tipsReset"><div class="t"><b>Revoir les astuces</b><span>Et les « Premiers pas » de l’accueil</span></div>${ic('right')}</button></div>`);
+J.VIEWS.aide = vAide;
+})();

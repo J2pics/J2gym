@@ -68,6 +68,7 @@ function vPlan() {
   const tk = today(), ws = weekStartKey(tk), P0 = P();
   const nWeek = P0.week.reduce((n, x) => n + x.length, 0);
   let h = J.head('Planning', '', { back: true });
+  h += J.hook('tip', 'plan');
   h += `<div class="sec"><span class="lb ink">Semaine type</span><span class="dim" style="font-size:12.5px">${nWeek ? plural(nWeek, 'séance') + ' / sem' : 'se répète chaque semaine'}</span></div>
   <div class="card pl-wk">${WD.map((l, w) => `<div class="pl-w"><b>${WS[w]}</b><div class="its">${P0.week[w].filter(lab).map(it => { const L = lab(it); return `<button class="pl-i" data-act="plWk" data-w="${w}" data-key="${esc(keyI(it))}"><span>${L.e}</span>${esc(L.n)}</button>`; }).join('') || '<span class="pl-r">Repos</span>'}</div>
     <button class="icb pl-add" data-act="plAdd" data-w="${w}" aria-label="Ajouter le ${l.toLowerCase()}">${ic('plus')}</button></div>`).join('')}</div>`;
@@ -184,11 +185,6 @@ J.on('homePlan', () => {
   return `<div class="card pl-home"><button class="pl-hd" data-act="nav" data-to="plan"><span class="lb">Prévu aujourd’hui</span><span class="its">${left.map(it => { const L = lab(it); return `<span>${L.e} ${esc(L.n)}</span>`; }).join('')}</span>${ic('right')}</button>
     ${r && !D().active ? `<button class="btn wide" data-act="plStart" data-id="${r.id || ''}">Démarrer « ${esc(lab(r).n)} »</button>` : ''}</div>`;
 });
-J.on('homeWeek', ws => {
-  const n = weekMarks(ws).filter(Boolean).length;
-  return `<button class="pl-link" data-act="nav" data-to="plan">${ic('cal')}<span>${hasPlan() ? `${plural(n, 'jour')} prévu${n > 1 ? 's' : ''} cette semaine` : 'Planifie ta semaine'}</span>${ic('right')}</button>`;
-});
-
 J.VIEWS.plan = vPlan;
 J.plan = { weekMarks, dayItems, isDone, doneInfo, lab, icsUrl };
 })();

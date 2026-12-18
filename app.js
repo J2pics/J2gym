@@ -61,7 +61,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '14';
+const APP_V = '15';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -144,9 +144,16 @@ function load() {
   if (!d || d.v !== 1) d = { v: 1, settings: {}, exercises: [], routines: seedRoutines(), sessions: [], active: null, timer: null };
   db = normalize(d); rev++;
 }
-let saveT = 0;
-function write() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Stockage plein : exporte une sauvegarde'); } }
-function save(now) { clearTimeout(saveT); if (now) write(); else saveT = setTimeout(write, 250); }
+let saveT = 0, saveAt = 0;
+function write() { clearTimeout(saveT); saveT = 0; saveAt = 0; try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Stockage plein : exporte une sauvegarde'); } }
+/* l'écriture (JSON de toutes les données) prend du temps quand l'historique grossit : jamais pendant le geste.
+   save(true) écrit juste après l'affichage (40 ms), save() regroupe (250 ms) ; une écriture prévue n'est jamais repoussée ;
+   quitter ou cacher l'app écrit immédiatement (pagehide / visibilitychange). */
+function save(now) {
+  const at = Date.now() + (now ? 40 : 250);
+  if (saveT && saveAt <= at) return;
+  clearTimeout(saveT); saveAt = at; saveT = setTimeout(write, at - Date.now());
+}
 
 const GONE = { name: 'Exercice supprimé', muscle: '', equip: '', type: 'wr', rest: null };
 const exById = id => db.exercises.find(e => e.id === id) || { ...GONE, id };
@@ -323,7 +330,7 @@ function render() {
 }
 const update = () => { render(); renderPad(); };
 function renderTabs() {
-  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', nut: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', coach: 'coach' };
+  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', coach: 'coach' };
   document.querySelectorAll('#tabs [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === map[route[0]]));
   $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
 }
@@ -361,15 +368,17 @@ function vHome() {
   const last = db.sessions[db.sessions.length - 1];
   const a = db.active;
   return `
-  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
+  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="aide" aria-label="Comment ça marche">?</button><button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
+  ${hook('homeStart')}
   ${hook('homeTop')}
   <div class="card">
     <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
     <div class="week">${week}</div>
-    ${hook('homeWeek', ws)}
     ${wk.length ? `<div class="kpis"><div><b>${vol(vt)}</b><span>Volume</span></div><div><b>${st}</b><span>Séries</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>` : ''}
   </div>
+  ${hook('homeQuick', ws)}
   ${a ? '' : hook('homePlan')}
+  ${hook('homeFast')}
   ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
   ${hook('homeMid')}
   <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
@@ -419,6 +428,7 @@ function vWorkout() {
     ${ed ? '' : `<button class="icb" data-act="timerMenu" aria-label="Lancer un minuteur">${ic('timer')}</button>`}
     <button class="fin" data-act="finish">${ed ? 'Enregistrer' : 'Terminer'}</button>
   </div>
+  ${hook('tip', 'wk')}
   <div class="lrow wkl"><span class="lb">${ed ? 'Modification' : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} séries</span></div>
   ${a.items.map(excCard).join('') || '<div class="card empty"><b>Séance vide</b>Ajoute ton premier exercice.</div>'}
   <div class="wk-end">
@@ -702,15 +712,20 @@ function sameStructure(r, a) {
 function discardNow() { const ed = db.active && db.active.editing; db.active = null; db.timer = null; closePad(); save(true); go(ed ? 's/' + ed : 'home'); }
 
 /* ---------- historique ---------- */
+let histN = 40;
+const monthC = new Map();
+const monthOf = t => { const d = new Date(t), k = d.getFullYear() * 12 + d.getMonth(); if (!monthC.has(k)) monthC.set(k, DF.month.format(t)); return monthC.get(k); };
 function vHistory() {
   if (!db.sessions.length) return suiviHead('hist') + '<div class="card empty" style="margin-top:16px"><b>Aucune séance</b>Tes séances terminées apparaîtront ici.</div>';
-  const perMonth = {}; for (const s of db.sessions) { const m = DF.month.format(s.start); perMonth[m] = (perMonth[m] || 0) + 1; }
+  const perMonth = {}; for (const s of db.sessions) { const m = monthOf(s.start); perMonth[m] = (perMonth[m] || 0) + 1; }
   let out = '', cur = '';
-  for (let i = db.sessions.length - 1; i >= 0; i--) {
-    const s = db.sessions[i], m = DF.month.format(s.start);
+  const stop = Math.max(0, db.sessions.length - histN);
+  for (let i = db.sessions.length - 1; i >= stop; i--) {
+    const s = db.sessions[i], m = monthOf(s.start);
     if (m !== cur) { cur = m; out += `<div class="sec"><span class="lb ink">${esc(m)}</span><span class="dim" style="font-size:13px">${plural(perMonth[m], 'séance')}</span></div>`; }
     out += histCard(s);
   }
+  if (stop > 0) out += `<button class="ghost wide hist-more" data-act="histMore">Voir les séances plus anciennes (${stop})</button>`;
   return suiviHead('hist', `<span class="pill">${plural(db.sessions.length, 'séance')}</span>`) + out;
 }
 function vSession(id) {
@@ -770,6 +785,7 @@ function vExercise(id) {
   return `<div class="topbar"><button class="back" data-act="back">${ic('left')}Retour</button>${db.active && !db.active.editing ? `<button class="ghost" data-act="addToWk" data-id="${id}">+ À la séance</button>` : ''}</div>
   <div class="lrow"><span class="lb">${M[e.muscle] || ''}</span><span class="lb">${EQ[e.equip] || ''}</span></div>
   <h1 class="h1" style="margin:12px 0 18px">${esc(e.name)}</h1>
+  ${hook('tip', 'ex')}${hook('exHead', id)}
   <div class="recs">${recs.map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
   <button class="btn wide lt mxb" data-act="mxAdd" data-id="${id}">${e.type === 'dur' ? 'Noter mon temps max' : e.type === 'bw' ? 'Noter mes reps max' : 'Noter un max'}</button>
   ${hook('exRank', id)}
@@ -958,6 +974,8 @@ const A = {
   exMenu: el => {
     const ii = +el.closest('[data-ii]').dataset.ii, n = db.active.items.length, e = exById(db.active.items[ii].ex);
     openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b></div><div class="opts">
+      <button class="opt" data-act="exHow" data-id="${e.id}">${ic('spark')}Muscles visés et conseils</button>
+      ${e.type === 'wr' ? `<button class="opt" data-act="calcOpen" data-id="${e.id}">${ic('target')}Calculer mes charges</button>` : ''}
       <button class="opt" data-act="wkNote" data-ii="${ii}">${ic('note')}${e.note ? 'Modifier la note' : 'Note (réglage du siège, prise…)'}</button>
       <button class="opt" data-act="wkTarget" data-ii="${ii}">${ic('target')}Objectif de reps</button>
       <button class="opt" data-act="wkSwap" data-ii="${ii}">${ic('swap')}Remplacer l’exercice</button>
@@ -1081,6 +1099,7 @@ const A = {
     const r = { id: uid(), name: v.trim(), items: s.items.map(it => ({ ex: it.ex, sets: it.sets.filter(x => x.t !== 'w').length || 1, reps: '' })) };
     db.routines.push(r); save(true); toast('Routine créée'); go('r/' + r.id);
   },
+  histMore: () => { const y = scrollY; histN += 60; render(); scrollTo(0, y); },
   delS: async el => { if (!await ask('Supprimer la séance ?', 'Elle disparaîtra de l’historique et des records.', 'Supprimer', true)) return; db.sessions = db.sessions.filter(s => s.id !== el.dataset.id); rev++; save(true); go('hist'); },
 
   /* exercices */
