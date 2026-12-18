@@ -258,7 +258,7 @@ J.on('input', (k, t) => {
   const b = $('#clb'); if (b) b.innerHTML = calcBody();
 });
 J.on('padCalc', c => {
-  const e = c.e; if (e.type !== 'wr' || c.f !== 'w') return '';
+  const e = c.e; if (e.type !== 'wr') return '';   /* toujours là (charge ou reps) : le pavé ne change pas de hauteur */
   const W = c.st.w ?? (c.ph ? c.ph.w : null);
   let body;
   if (hasPlates(e)) {
