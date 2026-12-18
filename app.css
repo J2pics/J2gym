@@ -1149,3 +1149,7 @@ a.btn{text-decoration:none}
 .lg-hd .nw{white-space:nowrap}
 .sh-hd .lb{white-space:normal;line-height:1.35}
 @media (max-width:374px){.lg-hd{gap:10px;padding:12px}.lg-hd>.lg-ic{display:none}.lg-hd .t b{font-size:1.5rem}}
+/* v14 : créer / rejoindre une ligue sans code ami (pseudo dans la même feuille) */
+.ami-alt{margin:12px 0 0;font-size:12.5px;color:var(--dim);text-align:center}
+.ami-alt .lk{font-size:12.5px}
+.lg-me{margin:0 0 12px}
