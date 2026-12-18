@@ -5,7 +5,8 @@
    - IA (18 ans et plus, clé Gemini perso) : demande libre → programme complet, puis « Changer quelque chose » autant de fois qu'on veut.
    Un programme = des routines (une par séance type) + jours conseillés + conseils. Un seul programme « en cours » : l'accueil montre
    sa prochaine séance et « Mettre dans mon planning » remplit la semaine type.
-   db.programs = [{ id, name, e, src: 'pdc'|'gen'|'ia'|'vide', tpl, lvl, desc, prog, tips, weeks, wd: [jours, 0 = lundi], dur, mat, rids, start, on }]
+   - partagés par un ami (lien ou ligue, share.js) : même page, « Commencer ce programme » le copie (src 'ami', sh = code du partage, by = pseudo).
+   db.programs = [{ id, name, e, src: 'pdc'|'gen'|'ia'|'vide'|'ami', tpl, sh, by, lvl, desc, prog, tips, weeks, wd: [jours, 0 = lundi], dur, mat, rids, start, on }]
    Les routines restent des routines normales (modifiables, partageables) ; un exercice peut y avoir son repos : { ex, sets, reps, rest }. */
 (() => {
 'use strict';
@@ -22,6 +23,7 @@ const pl = (n, one, many) => n + ' ' + (n > 1 ? many : one);
 const rl = s => (s >= 60 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + String(s % 60).padStart(2, '0') : '') : s + ' s');
 const emoji1 = s => { const m = String(s || '').match(/\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*/u); return m ? m[0] : ''; };
 const aiOk = () => !!(J.ai && J.ai.offer());
+const shareOk = () => { const a = J.nutr && J.nutr.ageNow ? J.nutr.ageNow() : null; return a == null || a >= 15; };   /* partage en ligne : 15 ans et plus */
 
 /* ---------- programmes prêts : [exercice, séries, reps, repos en s] ---------- */
 const T = (id, e, name, lvl, wd, dur, weeks, mat, desc, prog, S) => ({ id, e, name, lvl, wd, dur, weeks, mat, desc, prog,
@@ -205,7 +207,7 @@ function stats(p) {
 }
 const asDraft = p => ({ ...p, S: p.rids.map(rt).filter(Boolean).map(r => ({ n: r.name, rid: r.id, items: r.items.map(x => ({ ex: x.ex, sets: x.sets, reps: x.reps || '', rest: x.rest || 0 })) })) });
 const normWd = (wd, n) => { const d = [...new Set((wd || []).filter(i => Number.isInteger(i) && i >= 0 && i < 7))].sort(); return d.length ? d : (DAYS[Math.min(7, Math.max(1, n))] || DAYS[3]).slice(); };
-const meta = d => ({ name: clip(d.name, 40) || 'Mon programme', e: emoji1(d.e) || '📋', src: d.src || 'vide', tpl: d.tpl || null, lvl: d.lvl in LV ? d.lvl : 'inter',
+const meta = d => ({ name: clip(d.name, 40) || 'Mon programme', e: emoji1(d.e) || '📋', src: d.src || 'vide', tpl: d.tpl || null, sh: d.sh || null, by: clip(d.by, 20), lvl: d.lvl in LV ? d.lvl : 'inter',
   desc: clip(d.desc, 400), prog: clip(d.prog, 500), tips: (d.tips || []).map(t => clip(t, 200)).filter(Boolean).slice(0, 5),
   weeks: Math.min(16, Math.max(1, Math.round(d.weeks) || 8)), wd: normWd(d.wd, d.S.length), dur: d.dur || 0, mat: clip(d.mat, 80) });
 /* un seul programme en cours : les séances des autres quittent le planning */
@@ -265,7 +267,7 @@ function myCard(p) {
   clean(p); const st = stats(p);
   return `<button class="card pg-t ${p.on ? 'on' : ''}" data-act="nav" data-to="prog/${p.id}"><span class="e" aria-hidden="true">${esc(p.e)}</span><span class="t"><b>${esc(p.name)}</b>
     <span class="m">${p.on ? `<i class="lv on">En cours</i>${st.over ? 'Terminé 🎉' : `Semaine ${st.wk}/${p.weeks}`}` : '<i class="lv">En pause</i>'} · ${plural(p.rids.length, 'séance')}</span>
-    <span>${pl(st.done, 'séance faite', 'séances faites')}${p.src === 'ia' ? ' · créé avec l’IA' : p.src === 'gen' ? ' · créé par toi' : ''}</span></span>${ic('right')}</button>`;
+    <span>${pl(st.done, 'séance faite', 'séances faites')}${p.src === 'ia' ? ' · créé avec l’IA' : p.src === 'gen' ? ' · créé par toi' : p.src === 'ami' && p.by ? ' · de ' + esc(p.by) : ''}</span></span>${ic('right')}</button>`;
 }
 function vList() {
   const mine = PR().slice().sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0) || b.start - a.start);
@@ -274,7 +276,18 @@ function vList() {
       ${aiOk() ? `<button class="card pg-c ai" data-act="pgAI"><span class="e" aria-hidden="true">✨</span><span class="t"><b>Créer avec l’IA</b><span>Dis ce que tu veux, elle le construit</span></span>${ic('right')}</button>` : ''}
       <button class="lk pg-blank" data-act="pgBlank">ou partir d’une page blanche</button></div>`
     + (mine.length ? `<div class="sec"><span class="lb ink">Mes programmes</span></div><div class="stack">${mine.map(myCard).join('')}</div>` : '')
+    + lgList()
     + `<div class="sec"><span class="lb ink">Programmes poids du corps</span><span class="dim" style="font-size:12.5px">${TPL.length} programmes</span></div><div class="stack">${TPL.map(tplCard).join('')}</div>`;
+}
+/* programmes partagés dans mes ligues (liste gardée par la page de la ligue / le classement) */
+function lgList() {
+  const me = J.ranks && J.ranks.lg ? J.ranks.lg.me() : '', seen = new Set(), L = [];
+  for (const l of D().leagues || []) if (!l.gone && !l.out) for (const q of l.sh || []) if (q.k === 'prog' && q.by !== me && !seen.has(q.sh)) { seen.add(q.sh); L.push({ ...q, lg: l.n }); }
+  if (!L.length) return '';
+  L.sort((a, b) => b.t - a.t);
+  return `<div class="sec"><span class="lb ink">Partagés dans tes ligues</span></div><div class="stack">${L.slice(0, 12).map(q => { const got = PR().some(p => p.sh === q.sh);
+    return `<button class="card pg-t" data-act="nav" data-to="partage/${q.sh}"><span class="e" aria-hidden="true">${esc(q.e || '📋')}</span><span class="t"><b>${esc(q.ti)}</b>
+      <span>par ${esc(q.n || 'un membre')} · ${esc(q.lg)}${got ? ' · déjà chez toi ✓' : ''}</span></span>${ic('right')}</button>`; }).join('')}</div>`;
 }
 function sessCard(s, i, p) {
   const nw = s.items.some(it => !it.ex);
@@ -283,11 +296,11 @@ function sessCard(s, i, p) {
       <span class="r">${it.sets} × ${esc(it.reps || '?')}</span>${it.rest ? `<small>repos ${rl(it.rest)}</small>` : '<small></small>'}</li>`; }).join('') || '<li class="emp">Aucun exercice pour l’instant</li>'}</ol>
     ${p ? `<button class="ghost wide" data-act="start" data-id="${s.rid}">Démarrer cette séance</button>` : nw ? '<p class="src" style="margin-top:6px">« nouveau » : exercice ajouté à ta liste quand tu enregistres.</p>' : ''}</div>`;
 }
-function page(d, p) {
+function page(d, p, o = {}) {
   shown = d;
   const src = p ? asDraft(clean(p)) : d, n = src.S.length;
   const sub = n ? `${src.src === 'vide' ? '' : lvB(src.lvl)}${plural(n, 'séance')} différente${n > 1 ? 's' : ''}${src.dur ? ' · ' + src.dur + ' min' : ''} · ${plural(src.weeks, 'semaine')}` : 'Aucune séance pour l’instant : ajoute la première.';
-  let h = J.head(`${esc(src.e)} ${esc(src.name)}`, '', { back: true, small: esc(src.name), sub });
+  let h = J.head(`${esc(src.e)} ${esc(src.name)}`, '', { back: true, small: esc(src.name), sub }) + (o.pre || '');
   if (p) {
     const st = stats(p), nx = rt(st.next);
     if (p.on && nx) h += `<div class="card pg-run"><div class="lrow"><span class="lb">${st.over ? 'Programme terminé 🎉' : `Semaine ${st.wk} sur ${p.weeks}`}</span><span class="dim" style="font-size:12.5px">${pl(st.done, 'séance faite', 'séances faites')}</span></div>
@@ -297,9 +310,13 @@ function page(d, p) {
       <button class="btn wide" data-act="start" data-id="${nx.id}">Démarrer « ${esc(nx.name)} »</button></div>`;
     else if (!p.on) h += `<button class="btn wide pg-on" data-act="pgOn" data-id="${p.id}">Reprendre ce programme</button>`;
   } else {
-    const had = src.tpl && PR().find(x => x.tpl === src.tpl);
-    h += `<button class="btn wide pg-use" data-act="pgUse">${src.replace ? 'Enregistrer les changements' : 'Commencer ce programme'}</button>`;
-    if (had) h += `<button class="lk pg-had" data-act="nav" data-to="prog/${had.id}">Tu l’as déjà dans tes programmes : le voir</button>`;
+    const had = (src.tpl && PR().find(x => x.tpl === src.tpl)) || (src.sh && PR().find(x => x.sh === src.sh));
+    if (o.own) h += `<button class="btn wide pg-use" data-act="nav" data-to="prog/${o.own.id}">Voir mon programme</button>`;
+    else {
+      h += `<button class="btn wide pg-use" data-act="pgUse">${src.replace ? 'Enregistrer les changements' : 'Commencer ce programme'}</button>`;
+      if (had) h += `<button class="lk pg-had" data-act="nav" data-to="prog/${had.id}">Tu l’as déjà dans tes programmes : le voir</button>`;
+      else if (src.src === 'ami' && active()) h += `<p class="src pg-had">Ton programme « ${esc(active().name)} » sera mis en pause.</p>`;
+    }
   }
   if (src.desc || src.mat || n) h += `<div class="card pg-info">${src.desc ? `<p>${esc(src.desc)}</p>` : ''}
     <dl>${src.mat ? `<div><dt>Matériel</dt><dd>${esc(src.mat)}</dd></div>` : ''}${n ? `<div><dt>Jours conseillés</dt><dd>${normWd(src.wd, n).map(i => WD[i]).join(', ')}</dd></div>` : ''}</dl></div>`;
@@ -312,6 +329,7 @@ function page(d, p) {
     <div class="card" style="padding:0;margin-top:12px">
       ${n ? `<button class="srow2" data-act="pgPlan" data-id="${p.id}"><div class="t"><b>Mettre dans mon planning</b><span>${normWd(p.wd, n).map(i => WD[i]).join(', ')}</span></div>${ic('cal')}</button>` : ''}
       ${aiOk() ? `<button class="srow2" data-act="pgAIAdj" data-id="${p.id}"><div class="t"><b>Ajuster avec l’IA</b><span>Moins de jours, sans barre, plus court…</span></div>${ic('spark')}</button>` : ''}
+      ${n && shareOk() ? `<button class="srow2" data-act="pgShare" data-id="${p.id}"><div class="t"><b>Partager le programme</b><span>Dans une ligue ou par un lien</span></div>${ic('share')}</button>` : ''}
       <button class="srow2" data-act="pgRen" data-id="${p.id}"><div class="t"><b>Renommer</b><span>${esc(p.name)}</span></div>${ic('edit')}</button>
       ${p.on && stats(p).wk > 1 ? `<button class="srow2" data-act="pgRestart" data-id="${p.id}"><div class="t"><b>Recommencer à la semaine 1</b></div>${ic('swap')}</button>` : ''}
       ${p.on ? `<button class="srow2" data-act="pgOff" data-id="${p.id}"><div class="t"><b>Mettre en pause</b><span>Retiré du planning, gardé ici</span></div></button>` : ''}
@@ -321,7 +339,7 @@ function page(d, p) {
     h += `<div class="stack pg-acts">${src.gc ? '<button class="ghost wide" data-act="pgNewAgain">Modifier mes choix</button>' : ''}
       ${aiOk() ? `<button class="ghost wide" data-act="pgAIFix">${ic('spark')}${src.src === 'ia' ? 'Changer quelque chose' : 'Adapter avec l’IA'}</button>` : ''}</div>`;
   }
-  return h;
+  return h + (o.post || '');
 }
 function vProg(a, b) {
   if (a === 'tpl') { const t = TPL.find(x => x.id === b); if (t) return page(tplDraft(t), null); }
@@ -498,6 +516,7 @@ Object.assign(J.A, {
     D().routines.push(r); p.rids.push(r.id); J.save(true); J.go('r/' + r.id);
   },
   pgPlan: el => { const p = byId(el); if (p) planSheet(clean(p), false); },
+  pgShare: el => { const p = byId(el); if (p && J.share) J.share.progSheet(clean(p)); },
   pgRen: async el => { const p = byId(el); if (!p) return; const v = await J.promptText('Nom du programme', p.name); if (v != null && v.trim()) { p.name = clip(v, 40); J.save(true); J.render(); } },
   pgOn: el => { const p = byId(el); if (!p) return; solo(p); if (stats(p).over) p.start = Date.now(); J.save(true); planNext = p.id; J.render(); },
   pgOff: async el => {
@@ -547,5 +566,5 @@ J.on('homeProg', () => {
 });
 J.on('routineEnd', id => { const p = progOf(id); return p ? `<button class="ghost wide" data-act="nav" data-to="prog/${p.id}">${esc(p.e)} Voir le programme « ${esc(p.name)} »</button>` : ''; });
 J.VIEWS.prog = vProg;
-J.prog = { active, progOf, stats, TPL, gen, guessLvl };
+J.prog = { active, progOf, stats, TPL, gen, guessLvl, preview: (d, o) => page(d, null, o) };
 })();

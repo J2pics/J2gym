@@ -61,7 +61,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '16';
+const APP_V = '17';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -121,7 +121,7 @@ function normalize(d) {
   if (!THEMES[d.settings.theme]) d.settings.theme = 'bois';
   for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends', 'maxes', 'leagues', 'shares', 'programs']) if (!Array.isArray(d[k])) d[k] = [];
   d.programs = d.programs.filter(p => p && p.id && Array.isArray(p.rids));
-  d.leagues = d.leagues.filter(l => l && /^[A-Z0-9]{8}$/.test(l.lg)).map(l => ({ ...l, m: Array.isArray(l.m) ? l.m : [], p: Array.isArray(l.p) ? l.p : [] }));
+  d.leagues = d.leagues.filter(l => l && /^[A-Z0-9]{8}$/.test(l.lg)).map(l => ({ ...l, m: Array.isArray(l.m) ? l.m : [], p: Array.isArray(l.p) ? l.p : [], sh: Array.isArray(l.sh) ? l.sh : [] }));
   d.shares = d.shares.filter(s => s && /^[A-Z0-9]{8}$/.test(s.sh));
   d.maxes.sort((a, b) => a.t - b.t);
   const pl = d.plan && typeof d.plan === 'object' ? d.plan : {};
@@ -235,10 +235,20 @@ function prevOf(it, si, L) {
   for (let j = 0; j < si; j++) if (kindOf(it.sets[j]) === kind) k++;
   return L.it.sets.filter(x => kindOf(x) === kind)[k] || null;
 }
-/* valeur grisée proposée : la même série la dernière fois, sinon la série du dessus */
+/* valeur grisée proposée : la série de travail juste au-dessus si elle est notée aujourd'hui (on enchaîne avec la même charge),
+   sinon la même série la dernière fois, sinon la série du dessus (jamais un échauffement pour une série de travail),
+   sinon l'objectif de la routine (« 8–12 » → 8 reps, « 30–45 s » → 30 s). Échauffements et drop sets : la dernière fois d'abord. */
+const isWork = s => s.t === 'n' || s.t === 'f';
 function placeholder(it, si, L, e) {
+  const work = isWork(it.sets[si]);
+  if (work) for (let j = si - 1; j >= 0; j--) { const s = it.sets[j]; if (isWork(s) && valid(s, e)) return s; }
   const pv = prevOf(it, si, L); if (pv) return pv;
-  for (let j = si - 1; j >= 0; j--) { if (valid(it.sets[j], e)) return it.sets[j]; const p = prevOf(it, j, L); if (p) return p; }
+  for (let j = si - 1; j >= 0; j--) {
+    const s = it.sets[j]; if (work && s.t === 'w') continue;
+    if (valid(s, e)) return s; const p = prevOf(it, j, L); if (p) return p;
+  }
+  const n = work ? parseInt(String(it.target || ''), 10) : 0;
+  if (n > 0) return e.type !== 'dur' ? { r: n } : /min/.test(it.target) ? { d: n * 60 } : /s\b|sec/.test(it.target) ? { d: n } : null;
   return null;
 }
 function bestSetTxt(it, e) { let b = null; for (const st of it.sets) if (st.t !== 'w' && (!b || score(e, st) > score(e, b))) b = st; return b ? setTxt(b, e) : ''; }
@@ -434,7 +444,7 @@ function vWorkout() {
     ${ed ? '' : `<button class="icb" data-act="timerMenu" aria-label="Lancer un minuteur">${ic('timer')}</button>`}
     <button class="fin" data-act="finish">${ed ? 'Enregistrer' : 'Terminer'}</button>
   </div>
-  ${hook('tip', 'wk')}
+  ${hook('tip', 'wk2')}
   <div class="lrow wkl"><span class="lb">${ed ? 'Modification' : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} séries</span></div>
   ${a.items.map(excCard).join('') || '<div class="card empty"><b>Séance vide</b>Ajoute ton premier exercice.</div>'}
   <div class="wk-end">
@@ -505,20 +515,6 @@ function closePad() { if (!pad) return; pad = null; document.body.classList.remo
 function padCtx() { const a = db.active; if (!pad || !a) return null; const it = a.items[pad.ii], st = it && it.sets[pad.si]; if (!st) return null; const e = exById(it.ex); const L = lastItem(it.ex, a.editing), pv = prevOf(it, pad.si, L); return { a, it, st, e, pv, ph: placeholder(it, pad.si, L, e) }; }
 const stepOf = f => f === 'w' ? db.settings.step : f === 'r' ? 1 : 15;
 const rawOf = (v, f) => f === 'w' ? String(v).replace('.', ',') : String(v);
-function plateTxt(c) {
-  const { e, st, ph } = c;
-  const W = st.w ?? (ph ? ph.w : null), R = st.r ?? (ph ? ph.r : null);
-  if (e.equip === 'barre' && pad.f === 'w' && W != null) {
-    const bar = db.settings.bar;
-    if (W < bar) return `Moins lourd que la barre (${fk(bar)} kg)`;
-    let side = (W - bar) / 2; const out = [];
-    for (const p of [...db.settings.plates].sort((x, y) => y - x)) while (side >= p - 1e-9) { out.push(p); side -= p; }
-    if (!out.length && side < 1e-9) return `Barre seule · ${fk(bar)} kg`;
-    return side > .01 ? `Pas faisable pile avec tes disques (reste ${fk(Math.round(side * 100) / 100)} kg/côté)` : `Par côté : <b>${out.map(fk).join(' + ')}</b> · barre ${fk(bar)} kg`;
-  }
-  if (e.type === 'wr' && W && R) return `1RM estimé ≈ <b>${fk(Math.round(e1rm(W, R) * 2) / 2)} kg</b>`;
-  return '';
-}
 function padChips(c) {
   const f = pad.f; let vals = [];
   if (f === 'w') {
@@ -541,28 +537,27 @@ function renderPad() {
   const el = $('#pad'), c = padCtx();
   if (!c) { el.hidden = true; return; }
   const { it, st, e, pv, ph } = c, F = fieldsOf(e);
+  /* une case par valeur : − / + de chaque côté (sans changer de case), toucher la valeur pour la taper */
   const fd = f => {
     const on = pad.f === f; let txt, cls = '';
     if (on && !pad.fresh) txt = pad.buf || '0';
     else if (st[f] != null) { txt = rawOf(st[f], f); if (on) cls = 'fr'; }
     else { txt = ph && ph[f] != null ? rawOf(ph[f], f) : '0'; cls = 'ph'; }
-    return `<button class="fd ${on ? 'on' : ''}" data-act="padF" data-f="${f}"><span>${PADL[f](e)}</span><b class="${cls}">${txt}</b></button>`;
+    const sl = f === 'd' ? '15 s' : fk(stepOf(f));
+    return `<div class="fd ${on ? 'on' : ''}"><button class="fm" data-act="padStep" data-f="${f}" data-v="-1" aria-label="${sl} de moins">−<small>${sl}</small></button>
+      <button class="fval" data-act="padF" data-f="${f}"><span>${PADL[f](e)}</span><b class="${cls}">${txt}</b></button>
+      <button class="fm" data-act="padStep" data-f="${f}" data-v="1" aria-label="${sl} de plus">+<small>${sl}</small></button></div>`;
   };
-  const sl = pad.f === 'd' ? '15 s' : fk(stepOf(pad.f));
-  const lastF = F.indexOf(pad.f) === F.length - 1;
   el.innerHTML = `<div class="ph"><div class="t"><b>${esc(e.name)}</b><span>${st.t === 'w' ? 'Échauffement' : 'Série ' + setNumber(it, pad.si)}${pv ? ' · la dernière fois ' + setTxt(pv, e) : ''}</span></div>
     ${db.timer ? '<span class="rc" data-tk="rest"></span>' : ''}
     <button class="icb" data-act="padDel" aria-label="Supprimer la série">${ic('trash')}</button>
     <button class="icb f" data-act="padClose" aria-label="Fermer le pavé">${ic('x')}</button></div>
     <div class="fs" style="--n:${F.length}">${F.map(fd).join('')}</div>
-    <div class="pl">${plateTxt(c)}</div>${padChips(c)}
-    <div class="keys">
-      ${key(7)}${key(8)}${key(9)}<button class="s" data-act="padStep" data-v="-1">−${sl}</button>
-      ${key(4)}${key(5)}${key(6)}<button class="s" data-act="padStep" data-v="1">+${sl}</button>
-      ${key(1)}${key(2)}${key(3)}<button class="s" data-act="padNext">${lastF ? 'Série suiv.' : 'Suivant'}</button>
-      <button data-act="padKey" data-k="," ${pad.f === 'w' ? '' : 'disabled style="opacity:.3"'}>,</button>${key(0)}<button data-act="padKey" data-k="del" aria-label="Effacer">${ic('del')}</button><button class="ok" data-act="padOk">${st.done ? 'OK' : 'Valider ✓'}</button>
-    </div>`;
+    ${hook('padCalc', { ...c, f: pad.f })}${padChips(c)}
+    <div class="keys">${[7, 8, 9, 4, 5, 6, 1, 2, 3].map(key).join('')}<button data-act="padKey" data-k="," ${pad.f === 'w' ? '' : 'disabled'} aria-label="Virgule">,</button>${key(0)}<button data-act="padKey" data-k="del" aria-label="Effacer">${ic('del')}</button></div>
+    <button class="ok" data-act="padOk">${st.done ? 'OK' : 'Valider la série ✓'}</button>`;
   el.hidden = false; tick();
+  document.body.style.setProperty('--padh', el.offsetHeight + 20 + 'px');   /* on peut faire défiler la dernière série au-dessus du pavé */
 }
 function padPress(k) {
   const c = padCtx(); if (!c) return;
@@ -985,7 +980,6 @@ const A = {
     const ii = +el.closest('[data-ii]').dataset.ii, n = db.active.items.length, e = exById(db.active.items[ii].ex);
     openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b></div><div class="opts">
       <button class="opt" data-act="exHow" data-id="${e.id}">${ic('spark')}Muscles visés et conseils</button>
-      ${e.type === 'wr' ? `<button class="opt" data-act="calcOpen" data-id="${e.id}">${ic('target')}Calculer mes charges</button>` : ''}
       <button class="opt" data-act="wkNote" data-ii="${ii}">${ic('note')}${e.note ? 'Modifier la note' : 'Note (réglage du siège, prise…)'}</button>
       <button class="opt" data-act="wkTarget" data-ii="${ii}">${ic('target')}Objectif de reps</button>
       <button class="opt" data-act="wkSwap" data-ii="${ii}">${ic('swap')}Remplacer l’exercice</button>
@@ -1041,7 +1035,8 @@ const A = {
   padKey: el => padPress(el.dataset.k),
   padF: el => { pad.f = el.dataset.f; pad.fresh = true; pad.buf = ''; update(); },
   padStep: el => {
-    const c = padCtx(); if (!c) return; const f = pad.f;
+    const c = padCtx(); if (!c) return; const f = el.dataset.f || pad.f;
+    if (f !== pad.f) pad.f = f;
     const cur = c.st[f] ?? (c.ph ? c.ph[f] : null) ?? 0;
     const v = Math.max(0, Math.round((cur + stepOf(f) * +el.dataset.v) * 100) / 100);
     c.st[f] = v; pad.buf = rawOf(v, f); pad.fresh = true; save(); update();
@@ -1075,7 +1070,11 @@ const A = {
   },
   themeSheet: () => themeSheet(),
   toastAct: () => { const f = toastFn; toastFn = null; clearTimeout(toastT); $('#toast').className = ''; if (f) f(); },
-  padSet: el => { const c = padCtx(); if (!c) return; const v = +el.dataset.v; c.st[pad.f] = v; pad.buf = rawOf(v, pad.f); pad.fresh = true; save(); update(); },
+  padSet: el => {
+    const c = padCtx(); if (!c) return; const v = +el.dataset.v; c.st[pad.f] = v; pad.buf = rawOf(v, pad.f); pad.fresh = true;
+    if (pad.f === 'w' && fieldsOf(c.e).includes('r')) pad.f = 'r';   /* charge choisie : on passe aux reps */
+    save(); update();
+  },
   newEx: async () => {
     const res = sheetRes, sel = pk.sel.slice(); sheetRes = null;
     const id = await exForm(pk.q);
@@ -1244,7 +1243,13 @@ window.J2 = {
   get sheetRes() { return sheetRes; }, set sheetRes(v) { sheetRes = v; }, set sheetCleanup(f) { sheetCleanup = f; },
   after: f => after.push(f), get route() { return route; }, head, suiviHead, chips, cap, THEMES,
   exById, searchEx, newItem, itemFromSpec, blankSet, pickExercises, exForm, startWorkout, lastWeight, burnKcal,
-  sessVol, workSets, prPass, e1rm, setTxt, bumpRev: () => { rev++; }, unlockAudio
+  sessVol, workSets, prPass, e1rm, setTxt, bumpRev: () => { rev++; }, unlockAudio,
+  /* série ouverte dans le pavé : lire, écrire des valeurs, ajouter des échauffements (calculateur de exinfo.js) */
+  pad: {
+    ctx: () => { const c = padCtx(); return c ? { ...c, ii: pad.ii, si: pad.si, f: pad.f } : null; },
+    set: o => { const c = padCtx(); if (!c) return; for (const k of ['w', 'r', 'd']) if (o[k] !== undefined) c.st[k] = o[k]; pad.fresh = true; pad.buf = ''; save(true); update(); },
+    warm: L => { const c = padCtx(); if (!c || !L.length) return 0; c.it.sets.unshift(...L.map(([w, r]) => ({ ...blankSet('w'), w, r }))); closePad(); save(true); update(); return L.length; }
+  }
 };
 window.J2GYM = { get db() { return db; }, render, go };
 function boot() {

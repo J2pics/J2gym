@@ -11,8 +11,8 @@ const seen = () => { const s = D().settings; if (!s.tips || typeof s.tips !== 'o
 
 /* ---------- astuces (une fois par écran) ---------- */
 const TIPS = {
-  wk: 'Touche une case pour noter le poids et les reps, puis ✓ : le repos démarre tout seul. Le bouton « … » d’un exercice : muscles visés, conseils, note, remplacer.',
-  ex: 'Le bonhomme montre les muscles travaillés (rouge = principal). En dessous : comment bien faire le mouvement, et le calculateur de charges.',
+  wk2: 'Les chiffres gris reprennent ta série d’avant : si tu as fait pareil, touche juste ✓. Sinon touche la case, ajuste avec − / +, puis « Valider ». Le repos démarre tout seul.',
+  ex: 'Le bonhomme montre les muscles travaillés (rouge = principal). En dessous : comment bien faire le mouvement, ta courbe et tes records.',
   nut: 'Touche « Ajouter » pour chercher un aliment, ou scanne le code-barres. Tes aliments récents s’ajoutent en un geste.',
   rang: 'Chaque exercice a son rang, de Silver à French Monster. Crée ta ligue avec un pseudo pour te comparer à tes potes.',
   plan: 'Ta semaine type se répète toutes les semaines : touche + pour ajouter une routine ou un sport. L’accueil te dira quoi faire chaque jour.',
@@ -57,9 +57,9 @@ J.on('homeQuick', ws => {
 /* ---------- page « Comment ça marche » ---------- */
 function vAide() {
   const S = [
-    ['🏋️', 'Faire une séance', ['Touche « Démarrer une séance libre » ou la flèche d’une routine.', 'Touche une case pour noter poids et reps, puis ✓ : le minuteur de repos se lance tout seul.', '« Terminer » enregistre tout : records, rangs et dépenses se mettent à jour.'], 'start', '', 'Démarrer'],
-    ['💪', 'Les exercices', ['Suivi › Exercices : touche un exercice pour voir les muscles visés (le bonhomme), comment le faire, ta courbe et tes records.', '« Noter un max » pour enregistrer un record fait ailleurs.', '« Calculer mes charges » : disques à mettre sur la barre et échauffement.'], 'nav', 'ex', 'Voir les exercices'],
-    ['📋', 'Programmes', ['Choisis un programme poids du corps tout prêt (débutant, maison, street workout, muscle-up, figures, sèche…).', '« Créer mon programme » : objectif, niveau, jours, durée, matériel, et il est prêt.', okAge(18) ? '« Créer avec l’IA » : décris ce que tu veux avec tes mots, puis demande des changements.' : 'Chaque séance du programme se modifie comme une routine.'], 'nav', 'prog', 'Les programmes'],
+    ['🏋️', 'Faire une séance', ['Touche « Démarrer une séance libre » ou la flèche d’une routine.', 'Les chiffres gris reprennent ta série d’avant : si c’est pareil, touche juste ✓.', 'Sinon touche la case : − / + pour ajuster, ou tape la valeur, puis « Valider ». Le minuteur de repos se lance tout seul.', 'Sur une charge à la barre : touche la ligne des disques pour le calculateur (disques par côté, échauffement, charge selon les reps).'], 'start', '', 'Démarrer'],
+    ['💪', 'Les exercices', ['Suivi › Exercices : touche un exercice pour voir les muscles visés (le bonhomme), comment le faire, ta courbe et tes records.', '« Noter un max » pour enregistrer un record fait ailleurs.'], 'nav', 'ex', 'Voir les exercices'],
+    ['📋', 'Programmes', ['Choisis un programme poids du corps tout prêt (débutant, maison, street workout, muscle-up, figures, sèche…).', '« Créer mon programme » : objectif, niveau, jours, durée, matériel, et il est prêt.', okAge(18) ? '« Créer avec l’IA » : décris ce que tu veux avec tes mots, puis demande des changements.' : 'Chaque séance du programme se modifie comme une routine.', ...(okAge(15) ? ['« Partager le programme » : dans ta ligue, tes potes le voient et le lancent en un geste.'] : [])], 'nav', 'prog', 'Les programmes'],
     ['📅', 'Planning', ['Remplis ta semaine type une fois : l’accueil te dit quoi faire chaque jour.', 'Décale ou annule une séance d’un geste.', 'Ajoute les rappels dans l’agenda de ton téléphone.'], 'nav', 'plan', 'Mon planning'],
     ['🥗', 'Nutrition', ['Ajoute ce que tu manges (recherche, code-barres, ou photo avec l’IA).', 'Ton objectif de calories suit tes dépenses : pas, sport, séances.', 'Note ton eau, ton poids et tes mensurations (Corps).'], 'nav', 'nut', 'Nutrition'],
     ...(okAge(18) ? [['⏳', 'Jeûne intermittent', ['Choisis ton rythme (ex. 16:8) et tes heures : le minuteur se lance tout seul chaque jour.', 'Rappels possibles dans ton agenda.', 'Lis « Pour qui ce n’est pas adapté » avant de commencer.'], 'nav', 'jeune', 'Jeûne']] : []),

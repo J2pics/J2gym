@@ -9,7 +9,8 @@
    Cardio = meilleure perf, Général = moyenne des 3 meilleures maîtrises.
    Classement : web app Apps Script « J2shape classement (amis) » (Desktop\J2gym-classement) ; seuls le pseudo,
    les 5 scores, 4 records courts et le rang + record de chaque exercice sont publiés, lisibles par qui a le code ami.
-   Ligues : groupes d'amis (50 max) avec un classement commun, rejoints par code ou lien #/ligue/<CODE> (db.leagues). */
+   Ligues : groupes d'amis (50 max) avec un classement commun, rejoints par code ou lien #/ligue/<CODE> (db.leagues).
+   Programmes partagés dans une ligue : l.sh = [{ sh, k, ti, e, by, n, t }] (liste et actions dans share.js, accroche lgPosts). */
 (() => {
 'use strict';
 const J = window.J2;
@@ -333,6 +334,7 @@ function lgStore(x) {
   if (!l) { l = { lg: x.lg, at: Date.now(), p: [] }; D().leagues.push(l); }
   Object.assign(l, { n: x.n, o: x.o, m: Array.isArray(x.m) ? x.m : [], gone: false, out: false });
   if (Array.isArray(x.p)) l.p = x.p.map(q => ({ id: q.id, n: q.n, r: q.r, h: q.h, x: q.x || '', t: q.t }));
+  if (Array.isArray(x.sh)) l.sh = x.sh.filter(q => q && CODE_RE.test(q.sh)).map(q => ({ sh: q.sh, k: q.k, ti: q.ti, e: q.e || '', by: q.by, n: q.n, t: q.t }));
   const me = myId(); if (me && !l.m.includes(me)) l.out = true;
   return l;
 }
@@ -385,6 +387,7 @@ function lgMain(l) {
   h += catChips() + `<div class="card ami-l" id="lgl">${boardRows(R, l)}</div>`;
   if (l.m.length < 2) h += `<p class="ami-none">Tu es seul pour l’instant : invite tes potes avec le bouton partager ou le code ${codeTxt(l.lg)}.</p>`;
   h += `<p class="src ami-st">${stTxt()}</p>`;
+  h += `<div id="lgps">${J.hook('lgPosts', l)}</div>`;
   J.after(() => refresh(false));
   return h;
 }
@@ -484,7 +487,11 @@ async function refresh(force) {
     }
     st.at = Date.now(); st.err = ''; J.save(true);
   } catch (e) { st.err = navigator.onLine === false ? 'offline' : 'err'; }
-  finally { st.busy = false; redrawBoard(); }
+  finally {
+    st.busy = false; redrawBoard();
+    const ps = $('#lgps'), l = J.route[0] === 'ligue' && lgBy(normCode(J.route[1]));   /* programmes de la ligue à jour */
+    if (ps && l) ps.innerHTML = J.hook('lgPosts', l);
+  }
 }
 let pushT = 0, pushing = false;
 function schedulePush(delay = 1500) { clearTimeout(pushT); pushT = setTimeout(push, delay); }
@@ -599,7 +606,7 @@ function joinSheet() {
     <button class="btn wide" data-act="amiCreate" id="amic">Créer mon code</button>`, 'top');
   const i = $('#amin'); if (i) { i.focus(); i.addEventListener('keydown', ev => { if (ev.key === 'Enter') J.A.amiCreate(); }); }
 }
-const errTxt = e => ({ pseudo: 'Pseudo invalide (2 à 20 caractères)', occupe: 'Serveur occupé : réessaie dans quelques minutes', plein: 'Classement complet pour l’instant, désolé', refuse: 'Code refusé', absent: 'Profil introuvable', nom: 'Nom de ligue : 2 à 30 caractères', ligue: 'Ligue introuvable', pleine: 'Ligue pleine (50 membres max)', membre: 'Tu ne fais plus partie de cette ligue' }[e] || 'Pas de connexion : réessaie plus tard');
+const errTxt = e => ({ pseudo: 'Pseudo invalide (2 à 20 caractères)', occupe: 'Serveur occupé : réessaie dans quelques minutes', plein: 'Classement complet pour l’instant, désolé', refuse: 'Code refusé', absent: 'Profil introuvable', nom: 'Nom de ligue : 2 à 30 caractères', ligue: 'Ligue introuvable', pleine: 'Ligue pleine (50 membres max)', membre: 'Tu ne fais plus partie de cette ligue', partage: 'Ce partage n’existe plus', gros: 'Trop gros pour être partagé', type: 'Mets l’app à jour', vide: 'Rien à partager' }[e] || 'Pas de connexion : réessaie plus tard');
 async function addFriend(code) {
   const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!CODE_RE.test(c)) { J.toast('Code invalide : 8 lettres et chiffres (ex. ABCD-EFGH)'); return false; }
@@ -892,5 +899,6 @@ J.VIEWS.rang = vRang;
 J.VIEWS.ami = vAmi;
 J.VIEWS.ligue = vLigue;
 J.ranks = { ranks, badge, TN, tierOf, scArr, hlArr, xEnc, xDec, push: schedulePush, refresh, pw, inv, stdOf, ptsOf, nextTxt,
-  net: { API, SITE, call, post, codeTxt, CODE_RE, normCode, errTxt } };
+  net: { API, SITE, call, post, codeTxt, CODE_RE, normCode, errTxt },
+  lg: { act: lgAct, store: lgStore, by: lgBy, me: myId, icon: lgIcon } };
 })();

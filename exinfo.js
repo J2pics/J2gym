@@ -1,4 +1,5 @@
-/* J2shape — fiche exercice : bonhomme blanc avec les muscles visés en rouge, « comment faire », calculateur de charges.
+/* J2shape — fiche exercice : bonhomme blanc avec les muscles visés en rouge, « comment faire ».
+   Calculateur de charges : seulement dans la séance, sur la charge en train d'être notée (ligne sous les valeurs du pavé).
    Silhouette et zones musculaires : react-body-highlighter (© 2020 GV79, licence MIT,
    https://github.com/giavinh79/react-body-highlighter), polygones repris tels quels (face : a, dos : p).
    Texte complet de la licence : vendor/LICENSE-react-body-highlighter.txt
@@ -187,24 +188,30 @@ function warmup(W, e) {
   if (W >= 100) { const v = rd(W * 0.9); if (v < W && v > sets[sets.length - 1][0]) sets.push([v, 1]); }
   return sets;
 }
+const pc = p => String(p).replace('.', '_');
 function calcBody() {
-  const e = J.exById(cs.id), W = cs.w, st = stepOf(e), b = (J.prPass().best[e.id] || {}).e1 || 0;
-  let h = '';
+  const e = J.exById(cs.id), W = cs.w, st = stepOf(e), b = (J.prPass().best[e.id] || {}).e1 || 0, c = J.pad.ctx();
+  let h = c && W > 0 && c.st.w !== W ? `<button class="btn wide cl-use" data-act="calcUse">Mettre ${fk(W)} kg sur la série</button>` : '';
   if (hasPlates(e)) {
     const P = W > 0 ? platesFor(W, cs.bar) : null;
     h += `<p class="lb grp">Disques de chaque côté</p>
       <div class="chips cl-bars">${(PLATE_ID.has(e.id) ? [[0, 'Machine (sans barre)']] : [[20, 'Barre 20 kg'], [15, 'Barre 15 kg'], [10, 'Barre EZ 10 kg']]).map(([v, l]) => `<button class="chip ${cs.bar === v ? 'on' : ''}" data-act="calcBar" data-v="${v}">${l}</button>`).join('')}</div>
       ${!P ? `<p class="tx">${W > 0 ? 'Plus léger que la barre seule.' : 'Indique une charge.'}</p>`
-        : `<div class="cl-bar" aria-hidden="true"><i class="sl"></i>${P.out.map(p => `<i class="pl p${String(p).replace('.', '_')}" style="height:${PH[p] || 18}px">${fk(p)}</i>`).join('')}<i class="end"></i></div>
+        : `<div class="cl-bar" aria-hidden="true"><i class="sl"></i>${P.out.map(p => `<i class="pl p${pc(p)}" style="height:${PH[p] || 18}px">${fk(p)}</i>`).join('')}<i class="end"></i></div>
         <p class="tx">${P.out.length ? Object.entries(P.out.reduce((o, p) => { o[p] = (o[p] || 0) + 1; return o; }, {})).sort((a, b) => b[0] - a[0]).map(([p, n]) => `${n} × ${fk(+p)} kg`).join(' + ') + ' par côté' : 'Barre seule'}${P.rest ? ` · <b>il manque ${fk(P.rest)} kg</b> (pas de disque assez petit)` : ''}</p>`}`;
   }
   const wu = warmup(W, e);
-  if (wu.length) h += `<p class="lb grp">Échauffement conseillé</p><div class="card cl-t">${wu.map(([v, r], i) => `<div><span>${i + 1}</span><b>${fk(v)} kg × ${r}</b><small>${Math.round(v / W * 100)} %</small></div>`).join('')}<div class="w"><span>▶</span><b>${fk(W)} kg</b><small>séries de travail</small></div></div>`;
+  if (wu.length) {
+    const canAdd = c && c.it.ex === e.id && !c.it.sets.some(x => x.t === 'w' || x.done);
+    h += `<p class="lb grp">Échauffement conseillé</p><div class="card cl-t">${wu.map(([v, r], i) => `<div><span>${i + 1}</span><b>${fk(v)} kg × ${r}</b><small>${Math.round(v / W * 100)} %</small></div>`).join('')}<div class="w"><span>▶</span><b>${fk(W)} kg</b><small>séries de travail</small></div></div>
+      ${canAdd ? `<button class="ghost wide cl-wu" data-act="calcWarm">Ajouter ces ${wu.length} séries d’échauffement</button>` : ''}`;
+  }
   if (b) {
     const rd = v => Math.round(v / st) * st;
     h += `<p class="lb grp">Charges selon les reps <small>(1RM ≈ ${fk(Math.round(b * 2) / 2)} kg)</small></p>
-      <div class="card cl-t cl-r">${[1, 3, 5, 8, 10, 12, 15].map(r => `<div><span>${r}</span><b>${fk(rd(r === 1 ? b : b / (1 + r / 30)))} kg</b><small>${r === 1 ? 'max' : r + ' reps'}</small></div>`).join('')}</div>
-      <p class="src">Estimation (formule d’Epley) : garde 1 ou 2 reps en réserve sur les séries de travail.</p>`;
+      <div class="card cl-t cl-r">${[1, 3, 5, 8, 10, 12, 15].map(r => { const v = rd(r === 1 ? b : b / (1 + r / 30));
+        return c ? `<button data-act="calcRep" data-w="${v}" data-r="${r}"><span>${r}</span><b>${fk(v)} kg</b><small>${r === 1 ? 'max' : r + ' reps'}</small></button>` : `<div><span>${r}</span><b>${fk(v)} kg</b><small>${r === 1 ? 'max' : r + ' reps'}</small></div>`; }).join('')}</div>
+      <p class="src">Estimation (formule d’Epley) : garde 1 ou 2 reps en réserve sur les séries de travail.${c ? ' Touche une ligne pour la mettre sur ta série.' : ''}</p>`;
   }
   return h || '<p class="tx">Pas de calcul possible pour cet exercice.</p>';
 }
@@ -220,18 +227,27 @@ function calcSheet() {
 /* ---------- accroches ---------- */
 J.on('exHead', id => {
   const e = D().exercises.find(x => x.id === id); if (!e) return '';
-  return bodyCard(e) + howCard(e) + (e.type === 'wr' ? `<button class="ghost wide cl-go" data-act="calcOpen" data-id="${id}">${ic('target')}Calculer mes charges</button>` : '');
+  return bodyCard(e) + howCard(e);
 });
 Object.assign(J.A, {
   exHow: el => {
     const e = J.exById(el.dataset.id);
     J.openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>${bodyCard(e)}${howCard(e) || '<p class="tx">Exercice perso : ajoute tes repères dans sa note.</p>'}`);
   },
-  calcOpen: el => {
-    const e = J.exById(el.dataset.id), b = J.prPass().best[e.id] || {}, st = stepOf(e);
-    const w = b.e1 ? Math.round(b.e1 / (1 + 8 / 30) / st) * st : b.w || (hasPlates(e) ? barOf(e) + 20 : 10);
-    cs = { id: e.id, w, bar: barOf(e) };
+  /* depuis le pavé de la séance : la charge en train d'être notée (pour un échauffement : celle des séries de travail) */
+  calcPad: () => {
+    const c = J.pad.ctx(); if (!c) return;
+    const e = c.e, b = J.prPass().best[e.id] || {}, st = stepOf(e), ws = c.st.t === 'w' && c.it.sets.find(x => x.t !== 'w' && x.w > 0);
+    const W = ws ? ws.w : c.st.w ?? (c.ph ? c.ph.w : null);
+    cs = { id: e.id, w: W > 0 ? W : b.e1 ? Math.round(b.e1 / (1 + 8 / 30) / st) * st : (hasPlates(e) ? barOf(e) + 20 : 10), bar: barOf(e) };
     calcSheet();
+  },
+  calcUse: () => { if (!cs || !(cs.w > 0)) return; const w = cs.w; J.closeSheet(); J.pad.set({ w }); },
+  calcRep: el => { const w = +el.dataset.w, r = +el.dataset.r; J.closeSheet(); J.pad.set({ w, r }); },
+  calcWarm: () => {
+    if (!cs) return; const wu = warmup(cs.w, J.exById(cs.id));
+    J.closeSheet(); const n = J.pad.warm(wu);
+    if (n) J.toast(`${n} séries d’échauffement ajoutées : touche ✓ après chacune`);
   },
   calcBar: el => { if (!cs) return; cs.bar = +el.dataset.v; const b = $('#clb'); if (b) b.innerHTML = calcBody(); }
 });
@@ -240,6 +256,22 @@ J.on('input', (k, t) => {
   const v = parseFloat(String(t.value).replace(',', '.'));
   cs.w = v > 0 && v < 1000 ? v : 0;
   const b = $('#clb'); if (b) b.innerHTML = calcBody();
+});
+J.on('padCalc', c => {
+  const e = c.e; if (e.type !== 'wr' || c.f !== 'w') return '';
+  const W = c.st.w ?? (c.ph ? c.ph.w : null);
+  let body;
+  if (hasPlates(e)) {
+    const bar = barOf(e), P = W != null ? platesFor(W, bar) : null;
+    if (W == null) body = '<span class="t">Disques et échauffement</span>';
+    else if (!P) body = `<span class="t">Moins lourd que la barre (${fk(bar)} kg)</span>`;
+    else body = `<span class="pls" aria-hidden="true">${P.out.slice(0, 10).map(p => `<i class="p${pc(p)}" style="height:${Math.round((PH[p] || 18) * 0.4)}px"></i>`).join('')}</span>
+      <span class="t">${P.out.length ? `<b>${P.out.map(fk).join(' + ')}</b> par côté` : `Barre seule (${fk(bar)} kg)`}${P.rest ? ` · il manque ${fk(P.rest)} kg` : ''}</span>`;
+  } else {
+    const b = (J.prPass().best[e.id] || {}).e1; if (!b) return '';
+    body = `<span class="t">1RM estimé ≈ <b>${fk(Math.round(b * 2) / 2)} kg</b></span>`;
+  }
+  return `<button class="pcl" data-act="calcPad">${body}<small>Calculer</small>${ic('right')}</button>`;
 });
 J.exinfo = { bodyCard, howCard, zones, I };
 })();
