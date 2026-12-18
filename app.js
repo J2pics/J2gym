@@ -55,13 +55,14 @@ const pad2 = n => String(n).padStart(2, '0');
 function clock(sec) { sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; }
 function dur(sec) { const m = Math.max(0, Math.round(sec / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + pad2(m % 60); }
 function vol(kg) { return kg >= 10000 ? nf1.format(kg / 1000) + ' t' : nf.format(Math.round(kg)) + ' kg'; }
-const restLabel = s => s ? clock(s) : 'Off';
+const restTxt = s => s < 60 ? s + ' s' : s % 60 ? `${Math.floor(s / 60)} min ${pad2(s % 60)}` : s / 60 + ' min';
+const restLabel = s => s ? restTxt(s) : 'Aucun';
 
 /* ---------- extensions (nutrition.js, ai.js) + thème ---------- */
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '20';
+const APP_V = '21';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -263,22 +264,27 @@ function lastTxt(it, e) {
   let pw = null;
   return T.map(s => { const w = s.w || 0, t = w !== pw ? `${e.type === 'bw' ? '+' : ''}${fk(w)} kg × ${s.r || 0}` : String(s.r || 0); pw = w; return t; }).join(' · ') + more;
 }
-const restTxt = s => s % 60 ? clock(s) : s / 60 + ' min';
 function bestSetTxt(it, e) { let b = null; for (const st of it.sets) if (st.t !== 'w' && (!b || score(e, st) > score(e, b))) b = st; return b ? setTxt(b, e) : ''; }
 function recentEx(n) { const out = []; for (let i = db.sessions.length - 1; i >= 0 && out.length < n; i--) for (const it of db.sessions[i].items) if (!out.includes(it.ex) && out.length < n) out.push(it.ex); return out.map(exById).filter(e => e.name !== GONE.name); }
 
 /* ---------- son, vibration, écran allumé ---------- */
 let actx = null;
 function unlockAudio() { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume(); } catch (e) { /* pas d'audio */ } }
-function beep() {
+/* fin du repos façon départ de course : bip (3), bip (2), bip (1), biiiip (c'est reparti) */
+function tone(f, at, len, vol) {
+  const t0 = actx.currentTime + .02 + at, o = actx.createOscillator(), g = actx.createGain();
+  o.type = 'sine'; o.frequency.value = f;
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .015);
+  g.gain.setValueAtTime(vol, t0 + Math.max(.02, len - .05)); g.gain.exponentialRampToValueAtTime(.0001, t0 + len);
+  o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + len + .02);
+}
+function beep(kind = 'go') {
   if (!db.settings.sound || !actx) return;
-  const t0 = actx.currentTime + .02;
-  [0, .24, .48].forEach((dt, i) => {
-    const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'sine'; o.frequency.value = i === 2 ? 1320 : 880;
-    g.gain.setValueAtTime(.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(.4, t0 + dt + .02); g.gain.exponentialRampToValueAtTime(.0001, t0 + dt + .2);
-    o.connect(g).connect(actx.destination); o.start(t0 + dt); o.stop(t0 + dt + .22);
-  });
+  try {
+    if (kind === 'pip') tone(880, 0, .1, .25);
+    else if (kind === 'demo') { [0, .55, 1.1].forEach(d => tone(880, d, .1, .25)); tone(1320, 1.65, .6, .45); }
+    else tone(1320, 0, .6, .45);
+  } catch (e) { /* pas d'audio */ }
 }
 const buzz = p => { if (db.settings.vibrate && navigator.vibrate) navigator.vibrate(p); };
 let wl = null;
@@ -290,46 +296,76 @@ async function wake() {
   } catch (e) { wl = null; }
 }
 
-/* ---------- minuteur de repos (basé sur l'heure de fin : survit à la mise en veille) ---------- */
+/* ---------- repos : UN seul minuteur, en bas de la séance (basé sur l'heure de fin : survit à la mise en veille).
+   db.timer = { start, end, total, ex, si (série qui l'a lancé), w (après un échauffement), rang (fini), pip (dernier bip 3-2-1) }.
+   Lancé tout seul à chaque ✓ (1 min max après un échauffement, rien après la dernière série de la séance) ; − / + 15 s, Passer ;
+   toucher le temps = le changer (maintenant et pour les prochaines fois) ; à la fin : bips 3-2-1 + long bip, barre verte
+   « C'est reparti ! » pendant 1 min. Décocher la série qui l'a lancé l'arrête. ---------- */
+const WARM_REST = 60, GO_KEEP = 60;
 let tickI = 0;
-function startRest(sec, exId) {
-  if (!sec) { db.timer = null; } else { db.timer = { end: Date.now() + sec * 1000, total: sec, ex: exId || null, rang: false }; }
-  renderRest(); renderLive(); tick();
+const restLeft = t => (t.end - Date.now()) / 1000;
+function startRest(sec, exId, si = -1, warm = false) {
+  if (!sec) db.timer = null;
+  else { const now = Date.now(); db.timer = { start: now, end: now + sec * 1000, total: sec, ex: exId || null, si, w: !!warm, rang: false, pip: 0 }; }
+  restChanged(); tick();
 }
+/* nouvelle durée pour le repos en cours (− / + 15 s, réglage) : le début reste, la fin bouge */
+function retime(sec) {
+  const t = db.timer; if (!t) return;
+  if (!(sec > 0)) { db.timer = null; restChanged(); return; }
+  const st = t.start ?? t.end - t.total * 1000;
+  Object.assign(t, { start: st, total: sec, end: Math.max(Date.now(), st + sec * 1000), rang: false, pip: 0 });
+  restChanged(); tick();
+}
+function restChanged() { renderRest(); renderLive(); const w = $('#pad .rcw'); if (w) w.innerHTML = padRest(); }
 function tick() {
   const now = Date.now(), a = db.active, t = db.timer;
   if (a && !a.editing) document.querySelectorAll('[data-tk="el"]').forEach(n => { n.textContent = clock((now - a.start) / 1000); });
   if (t) {
     const left = (t.end - now) / 1000;
     if (left <= 0 && !t.rang) {
-      if (-left > 15) { db.timer = null; save(); renderRest(); renderLive(); toast('Repos terminé'); }
-      else {
-        t.rang = true; beep(); buzz([250, 120, 250, 120, 400]); save(); renderRest(); renderLive();
-        setTimeout(() => { if (db.timer === t && t.rang) { db.timer = null; save(); renderRest(); renderLive(); } }, 4500);
-      }
-    } else if (t.rang && -left > 8) { db.timer = null; save(); renderRest(); renderLive(); }
-    document.querySelectorAll('[data-tk="rest"]').forEach(n => { n.textContent = clock(Math.max(0, Math.ceil(left))); });
-    const pg = $('#rest .pg'); if (pg) pg.style.width = Math.max(0, Math.min(100, (1 - left / t.total) * 100)) + '%';
+      if (-left > GO_KEEP) { db.timer = null; save(); restChanged(); toast('Repos terminé'); }
+      else { t.rang = true; beep(); buzz([400, 120, 400]); save(); restChanged(); }
+    } else if (t.rang) { if (-left > GO_KEEP) { db.timer = null; save(); restChanged(); } }
+    else {
+      const s = Math.ceil(left);
+      if (s <= 3 && t.pip !== s) { t.pip = s; beep('pip'); buzz(60); }
+      document.querySelectorAll('[data-tk="rest"]').forEach(n => { n.textContent = clock(Math.max(0, s)); });
+      const pg = $('#rest .pg'); if (pg) pg.style.width = Math.max(0, Math.min(100, (1 - left / t.total) * 100)) + '%';
+    }
   }
   const need = !!((a && !a.editing) || db.timer);
   if (need && !tickI) tickI = setInterval(tick, 250);
   if (!need && tickI) { clearInterval(tickI); tickI = 0; }
 }
+/* prochaine série à faire, avec ce qui est prévu : « Squat · série 2 · 40 kg × 8 » */
 function nextUp() {
   const a = db.active; if (!a) return '';
-  for (const it of a.items) { const i = it.sets.findIndex(s => !s.done); if (i >= 0) return `Ensuite : ${exById(it.ex).name} · ${it.sets[i].t === 'w' ? 'échauffement' : 'série ' + setNumber(it, i)}`; }
-  return 'Toutes les séries sont faites';
+  for (const it of a.items) {
+    const si = it.sets.findIndex(s => !s.done); if (si < 0) continue;
+    const e = exById(it.ex), st = it.sets[si], ph = placeholder(it, si, lastItem(it.ex, a.editing), e) || {}, v = {};
+    for (const f of fieldsOf(e)) v[f] = st[f] ?? ph[f] ?? null;
+    const ok = e.type === 'dur' ? v.d > 0 : v.r > 0 && (e.type !== 'wr' || v.w != null);
+    return `${e.name} · ${st.t === 'w' ? 'échauffement' : 'série ' + setNumber(it, si)}${ok ? ' · ' + setTxt(v, e) : ''}`;
+  }
+  return '';
 }
+/* barre du repos (en bas) : sombre avec le temps en grand tant qu'il tourne, verte quand c'est reparti */
 function renderRest() {
   const el = $('#rest'), t = db.timer;
-  if (!t) { el.classList.add('off'); el.classList.remove('ring'); el.innerHTML = ''; return; }
-  const left = Math.max(0, Math.ceil((t.end - Date.now()) / 1000));
-  el.innerHTML = `<i class="pg"></i><div class="in"><div class="tm"><span class="lb">${t.rang ? "C'est reparti" : 'Repos'}</span><b data-tk="rest">${clock(left)}</b></div>
-    <button class="rb" data-act="restAdd" data-v="-15" aria-label="Moins 15 secondes">−15</button><button class="rb" data-act="restAdd" data-v="15" aria-label="Plus 15 secondes">+15</button>
-    <button class="sk" data-act="restSkip">${t.rang ? 'OK' : 'Passer'}</button></div><p class="nx">${esc(nextUp())}</p>`;
-  el.classList.remove('off'); el.classList.toggle('ring', !!t.rang);
-  const pg = $('#rest .pg'); if (pg) pg.style.width = Math.max(0, Math.min(100, (1 - (t.end - Date.now()) / 1000 / t.total) * 100)) + '%';
+  if (!t) { el.classList.add('off'); el.classList.remove('go'); el.innerHTML = ''; return; }
+  const nx = nextUp();
+  if (t.rang) el.innerHTML = `<div class="in"><div class="tm"><span class="lb">Repos terminé</span><b>C’est reparti !</b></div>
+    <button class="sk" data-act="restSkip">OK</button></div>${nx ? `<p class="nx">À toi : ${esc(nx)}</p>` : ''}`;
+  else el.innerHTML = `<i class="pg"></i><div class="in"><button class="tm" data-act="restEdit" aria-label="Repos de ${restTxt(t.total)} : toucher pour le changer"><span class="lb">Repos</span><b><span data-tk="rest" role="timer">${clock(Math.max(0, Math.ceil(restLeft(t))))}</span>${ic('edit')}</b></button>
+    <button class="rb" data-act="restAdd" data-v="-15" aria-label="15 secondes de moins">−15 s</button><button class="rb" data-act="restAdd" data-v="15" aria-label="15 secondes de plus">+15 s</button>
+    <button class="sk" data-act="restSkip">Passer</button></div>${nx ? `<p class="nx">Ensuite : ${esc(nx)}</p>` : ''}`;
+  el.classList.remove('off'); el.classList.toggle('go', !!t.rang);
+  const pg = $('#rest .pg'); if (pg) pg.style.width = Math.max(0, Math.min(100, (1 - restLeft(t) / t.total) * 100)) + '%';
 }
+/* le repos dans le pavé (la barre du bas est cachée dessous) et dans le bandeau des autres onglets */
+const padRest = () => { const t = db.timer; if (!t) return ''; return t.rang ? '<span class="rc go">C’est reparti</span>' : `<span class="rc" aria-label="Repos">${ic('timer')}<b data-tk="rest">${clock(Math.max(0, Math.ceil(restLeft(t))))}</b></span>`; };
+const liveRest = t => !t ? '' : t.rang ? '<span class="rs go"><small>Repos</small><b>Go !</b></span>' : `<span class="rs"><small>Repos</small><b data-tk="rest">${clock(Math.max(0, Math.ceil(restLeft(t))))}</b></span>`;
 
 /* ---------- routeur ---------- */
 let route = ['home'], after = [];
@@ -361,8 +397,7 @@ function renderTabs() {
 function renderLive() {
   const el = $('#live'), a = db.active;
   if (!a || route[0] === 'wk') { el.hidden = true; return; }
-  const t = db.timer;
-  el.innerHTML = `<span class="t"><b>${a.editing ? 'Modification · ' : ''}${esc(a.name)}</b><span class="num">${a.editing ? 'Non enregistrée' : 'En cours · <span data-tk="el"></span>'}</span></span>${t ? '<span class="rs num" data-tk="rest"></span>' : ''}`;
+  el.innerHTML = `<span class="t"><b>${a.editing ? 'Modification · ' : ''}${esc(a.name)}</b><span class="num">${a.editing ? 'Non enregistrée' : 'En cours · <span data-tk="el"></span>'}</span></span>${a.editing ? '' : liveRest(db.timer)}`;
   el.hidden = false; tick();
 }
 let abTh = 4;
@@ -456,8 +491,7 @@ function vWorkout() {
   return `
   <div class="wkh" id="wkh">
     <button class="icb" data-act="nav" data-to="home" aria-label="Réduire la séance">${ic('down')}</button>
-    <button class="ttl" data-act="rename" aria-label="Renommer la séance"><b>${esc(a.name)}</b><span class="num">${ed ? esc(DF.day.format(a.start)) : `<span data-tk="el">${clock((Date.now() - a.start) / 1000)}</span>`}</span></button>
-    ${ed ? '' : `<button class="icb" data-act="timerMenu" aria-label="Lancer un minuteur">${ic('timer')}</button>`}
+    <button class="ttl" data-act="rename" aria-label="Renommer la séance"><b>${esc(a.name)}</b><span class="num">${ed ? esc(DF.day.format(a.start)) : `Séance · <span data-tk="el">${clock((Date.now() - a.start) / 1000)}</span>`}</span></button>
     <button class="fin" data-act="finish">${ed ? 'Enregistrer' : 'Terminer'}</button>
   </div>
   ${hook('tip', 'wk3')}
@@ -504,7 +538,7 @@ function toggleSet(ii, si) {
   const a = db.active, it = a.items[ii], st = it && it.sets[si]; if (!st) return;
   const e = exById(it.ex);
   unlockAudio();
-  if (st.done) { st.done = false; save(true); update(); return; }
+  if (st.done) { st.done = false; const t = db.timer; if (t && t.ex === it.ex && t.si === si) db.timer = null; save(true); update(); return; }
   const ph = placeholder(it, si, lastItem(it.ex, a.editing), e);
   for (const f of fieldsOf(e)) if (st[f] == null && ph && ph[f] != null) st[f] = ph[f];
   if (!valid(st, e)) { const miss = fieldsOf(e).find(f => f === 'w' ? (e.type === 'wr' && st.w == null) : !(st[f] > 0)) || fieldsOf(e)[0]; openPad(ii, si, miss); return; }   /* le pavé pose la question */
@@ -512,9 +546,11 @@ function toggleSet(ii, si) {
   st.done = true;
   const now = itemFlags(e, it.sets, base, s => s.done).indexOf(true);
   buzz(15);
-  if (!a.editing) startRest(restOf(it), it.ex);
+  const last = !a.items.some(x => x.sets.some(s => !s.done)), R = restOf(it);
+  if (!a.editing) { if (last) db.timer = null; else startRest(st.t === 'w' ? Math.min(R, WARM_REST) : R, it.ex, si, st.t === 'w'); }
   save(true); closePad(); render();
   if (now === si && before !== si) toast(`Record · ${e.name} · ${setTxt(st, e)}`, 'gold');
+  else if (last && !a.editing) toast('Toutes les séries sont faites 💪', '', { label: 'Terminer', fn: () => A.finish() });
 }
 
 /* ---------- pavé de saisie : UNE question à la fois (le poids, puis les reps), grosses touches, sans clavier système.
@@ -570,7 +606,7 @@ function renderPad() {
   const back = pf ? `<button class="pbk" data-act="padF" data-f="${pf}" aria-label="Changer ${PADN[pf]}">${pvv != null ? fmtF(pf, pvv) : '–'} ${PADU[pf]}${ic('edit')}</button>` : '';
   const N = it.sets.filter(s => s.t !== 'w').length;
   el.innerHTML = `<div class="ph"><div class="t"><b>${esc(e.name)}</b><span>${st.t === 'w' ? 'Échauffement' : `Série ${setNumber(it, pad.si)} sur ${N}`}${pv ? ' · la dernière fois ' + setTxt(pv, e) : ''}</span></div>
-    ${db.timer ? '<span class="rc" data-tk="rest"></span>' : ''}
+    <span class="rcw">${padRest()}</span>
     <button class="icb f" data-act="padClose" aria-label="Fermer">${ic('x')}</button></div>
     <div class="pq"><b>${PADQ[f](e)}</b>${back}</div>
     <div class="pv1"><button class="fm" data-act="padStep" data-v="-1" aria-label="${sl} de moins">−${sl}</button>
@@ -627,12 +663,28 @@ function promptText(title, value = '', o = {}) {
     if (!o.multi) i.addEventListener('keydown', ev => { if (ev.key === 'Enter') A.ptOk(); });
   });
 }
-function pickRest(cur, title, extra = '') {
+function pickRest(cur, title, top = '', foot = '') {
   return new Promise(res => {
-    const PR = [0, 30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300];
-    openSheet(`<div class="sh"><b class="h2">${esc(title)}</b></div>${extra}<div class="presets">${PR.map(v => `<button class="${v === cur ? 'on' : ''}" data-act="restVal" data-v="${v}">${v ? clock(v) : 'Off'}</button>`).join('')}</div>`);
+    const PR = [30, 45, 60, 75, 90, 120, 150, 180, 210, 240, 300, 0];
+    openSheet(`<div class="sh"><b class="h2">${esc(title)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>${top}<div class="presets">${PR.map(v => `<button class="${v === cur ? 'on' : ''}" data-act="restVal" data-v="${v}">${restLabel(v)}</button>`).join('')}</div>${foot ? `<div class="pr-ft">${foot}</div>` : ''}`);
     sheetRes = res;
   });
+}
+/* repos d'un exercice de la séance (menu « … » ou en touchant le temps du repos en cours) */
+async function editRest(ii) {
+  const a = db.active, it = a && a.items[ii]; if (!it) return;
+  const e = exById(it.ex), t = db.timer, live = !!(t && !t.rang && !t.w && t.ex === it.ex);
+  const rt = it.rest != null && a.routine ? db.routines.find(x => x.id === a.routine) : null, ri = rt && rt.items.find(x => x.ex === it.ex && x.rest > 0);
+  const def = it.rest != null ? e.rest ?? db.settings.rest : db.settings.rest;
+  const v = await pickRest(restOf(it), 'Repos · ' + e.name,
+    `<p class="tx">${ri ? `Gardé pour cet exercice dans « ${esc(rt.name)} »` : 'Gardé pour cet exercice, à chaque séance'}${live ? ' ; le repos en cours change aussi' : ''}.</p>`,
+    `<button class="ghost wide" data-act="restVal" data-v="-1">Repos par défaut (${restLabel(def)})</button>${a.editing || live ? '' : `<button class="ghost wide" data-act="restVal" data-v="-2">Lancer ce repos maintenant</button>`}`);
+  if (v == null) return;
+  if (v === 'now') { if (restOf(it)) startRest(restOf(it), it.ex); save(); return; }
+  if (it.rest != null) { if (v === 'default') { delete it.rest; if (ri) delete ri.rest; } else { it.rest = v; if (ri) ri.rest = v; } }
+  else e.rest = v === 'default' ? null : v;
+  if (live) retime(restOf(it));
+  save(); update();
 }
 /* recherche d'exercices : synonymes, ordre des mots libre, sans accents */
 const ALIAS = window.J2_ALIASES || {};
@@ -819,7 +871,7 @@ function vExercise(id) {
   <div class="card mxl">${mx.slice().reverse().map(m => `<button class="mxr" data-act="mxEdit" data-mid="${m.id}"><span class="d">${esc(DF.day.format(m.t))}</span><span class="t"><b>${esc(mxTxt(m, e))}</b>${m.note ? `<span>${esc(m.note)}</span>` : ''}</span>${ic('edit')}</button>`).join('')}</div>` : ''}
   <div class="sec"><span class="lb ink">Réglages</span></div>
   <div class="card" style="padding:0">
-    <button class="srow2" data-act="exRest" data-id="${id}"><div class="t"><b>Temps de repos</b><span>Lancé à chaque série validée</span></div><span class="v">${restLabel(e.rest ?? db.settings.rest)}${e.rest == null ? ' · défaut' : ''}</span></button>
+    <button class="srow2" data-act="exRest" data-id="${id}"><div class="t"><b>Temps de repos</b><span>Lancé tout seul après chaque série (1 min max après un échauffement)</span></div><span class="v">${restLabel(e.rest ?? db.settings.rest)}${e.rest == null ? ' · défaut' : ''}</span></button>
     <button class="srow2" data-act="exNote" data-id="${id}"><div class="t"><b>Note</b><span>${e.note ? esc(e.note) : 'Réglage du siège, prise, tempo…'}</span></div>${ic('edit')}</button>
     <button class="srow2" data-act="exEdit" data-id="${id}"><div class="t"><b>Modifier l’exercice</b><span>Nom, muscle, matériel</span></div>${ic('right')}</button>
     ${e.custom && !hist.length ? `<button class="srow2" data-act="exDelete" data-id="${id}" style="color:var(--red)"><div class="t"><b>Supprimer l’exercice</b></div></button>` : ''}
@@ -926,7 +978,7 @@ function vSettings() {
   <div class="sec"><span class="lb ink">Séance</span></div>
   <div class="card" style="padding:0">
     <button class="srow2" data-act="setRest"><div class="t"><b>Repos par défaut</b><span>Pour les exercices sans repos à eux</span></div><span class="v">${restLabel(S.rest)}</span></button>
-    <button class="srow2" data-act="setTg" data-k="sound"><div class="t"><b>Bip en fin de repos</b><span>Trois bips quand c’est reparti</span></div>${sw('sound')}</button>
+    <button class="srow2" data-act="setTg" data-k="sound"><div class="t"><b>Bips de fin de repos</b><span>3, 2, 1… puis un long bip : c’est reparti</span></div>${sw('sound')}</button>
     <button class="srow2" data-act="setTg" data-k="vibrate"><div class="t"><b>Vibration</b><span>Android (l’iPhone ne l’autorise pas aux web apps)</span></div>${sw('vibrate')}</button>
     <button class="srow2" data-act="setTg" data-k="wake"><div class="t"><b>Garder l’écran allumé</b><span>Pendant une séance</span></div>${sw('wake')}</button>
   </div>
@@ -961,7 +1013,7 @@ const A = {
   sheetClose: () => closeSheet(),
   askOk: () => resolveSheet(true),
   ptOk: () => { const i = $('#pt'); resolveSheet(i ? i.value : null); },
-  restVal: el => { const v = +el.dataset.v; resolveSheet(v < 0 ? 'default' : v); },
+  restVal: el => { const v = +el.dataset.v; resolveSheet(v === -2 ? 'now' : v < 0 ? 'default' : v); },
 
   /* séance */
   toggle: el => { const { ii, si } = pos(el); toggleSet(ii, si); },
@@ -976,29 +1028,24 @@ const A = {
   setDel: el => { const { ii, si } = pos(el); db.active.items[ii].sets.splice(si, 1); closeSheet(); closePad(); save(); update(); },
   addSet: el => { const ii = +el.closest('[data-ii]').dataset.ii; db.active.items[ii].sets.push(blankSet('n')); save(); update(); },
   rename: async () => { const v = await promptText('Nom de la séance', db.active.name); if (v != null && v.trim()) { db.active.name = v.trim(); save(); update(); } },
-  timerMenu: async () => { unlockAudio(); const v = await pickRest(null, 'Lancer un minuteur'); if (typeof v === 'number' && v > 0) { startRest(v, null); save(); } },
-  restPick: async el => {
-    const ii = +el.closest('[data-ii]').dataset.ii, it = db.active.items[ii], e = exById(it.ex);
-    const rt = it.rest != null && db.active.routine ? db.routines.find(x => x.id === db.active.routine) : null, ri = rt && rt.items.find(x => x.ex === it.ex && x.rest > 0);
-    const v = await pickRest(restOf(it), 'Repos · ' + e.name, `<p class="tx">${ri ? `Mémorisé pour cet exercice dans « ${esc(rt.name)} ».` : 'Mémorisé pour cet exercice, à chaque séance.'}</p><button class="ghost wide" style="margin-bottom:10px" data-act="restVal" data-v="-1">Repos par défaut (${restLabel(it.rest != null ? e.rest ?? db.settings.rest : db.settings.rest)})</button>`);
-    if (v == null) return;
-    if (it.rest != null) { if (v === 'default') { delete it.rest; if (ri) delete ri.rest; } else { it.rest = v; if (ri) ri.rest = v; } }
-    else e.rest = v === 'default' ? null : v;
-    save(); update();
+  restPick: el => editRest(+el.closest('[data-ii]').dataset.ii),
+  /* toucher le temps du repos en cours : le changer (gardé pour l'exercice ; après un échauffement, seulement ce repos-ci) */
+  restEdit: async () => {
+    const t = db.timer, a = db.active; if (!t || !a || t.rang) return;
+    unlockAudio();
+    const ii = t.w ? -1 : a.items.findIndex(x => x.ex === t.ex);
+    if (ii >= 0) { editRest(ii); return; }
+    const v = await pickRest(t.total, 'Ce repos', `<p class="tx">${t.w ? 'Repos court après un échauffement : ' : ''}change seulement ce repos-ci.</p>`);
+    if (typeof v === 'number' && db.timer === t) { retime(v); save(); }
   },
-  restAdd: el => {
-    const t = db.timer; if (!t) return; const v = +el.dataset.v, now = Date.now();
-    if (t.rang) { if (v > 0) { t.end = now + v * 1000; t.total = v; t.rang = false; } }
-    else { t.end += v * 1000; t.total = Math.max(1, t.total + v); if (t.end <= now + 500) db.timer = null; }
-    save(); renderRest(); renderLive(); tick();
-  },
-  restSkip: () => { db.timer = null; save(); renderRest(); renderLive(); },
+  restAdd: el => { const t = db.timer; if (!t || t.rang) return; unlockAudio(); retime(Math.max(1, t.total + +el.dataset.v)); save(); },
+  restSkip: () => { db.timer = null; save(); restChanged(); },
   exMenu: el => {
     const ii = +el.closest('[data-ii]').dataset.ii, n = db.active.items.length, e = exById(db.active.items[ii].ex);
     openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b></div><div class="opts">
       <button class="opt" data-act="exHow" data-id="${e.id}">${ic('spark')}Muscles visés et conseils</button>
       <button class="opt" data-act="wkNote" data-ii="${ii}">${ic('note')}${e.note ? 'Modifier la note' : 'Note (réglage du siège, prise…)'}</button>
-      <button class="opt" data-act="restPick" data-ii="${ii}">${ic('timer')}Temps de repos · ${restOf(db.active.items[ii]) ? restTxt(restOf(db.active.items[ii])) : 'aucun'}</button>
+      <button class="opt" data-act="restPick" data-ii="${ii}">${ic('timer')}Temps de repos · ${restLabel(restOf(db.active.items[ii]))}</button>
       <button class="opt" data-act="wkTarget" data-ii="${ii}">${ic('target')}Objectif de reps</button>
       <button class="opt" data-act="wkSwap" data-ii="${ii}">${ic('swap')}Remplacer l’exercice</button>
       ${ii > 0 ? `<button class="opt" data-act="wkMove" data-ii="${ii}" data-v="-1">${ic('up')}Monter</button>` : ''}
@@ -1167,7 +1214,7 @@ const A = {
   addToWk: el => { db.active.items.push(newItem(el.dataset.id)); save(true); toast('Ajouté à la séance'); go('wk'); },
   exRest: async el => {
     const e = exById(el.dataset.id);
-    const v = await pickRest(e.rest ?? db.settings.rest, 'Repos · ' + e.name, `<button class="ghost wide" style="margin-bottom:10px" data-act="restVal" data-v="-1">Repos par défaut (${restLabel(db.settings.rest)})</button>`);
+    const v = await pickRest(e.rest ?? db.settings.rest, 'Repos · ' + e.name, '', `<button class="ghost wide" data-act="restVal" data-v="-1">Repos par défaut (${restLabel(db.settings.rest)})</button>`);
     if (v == null) return; e.rest = v === 'default' ? null : v; save(); render();
   },
   exNote: async el => { const e = exById(el.dataset.id); const v = await promptText('Note · ' + e.name, e.note || '', { multi: true, ph: 'Siège cran 4, prise large, tempo 3-1-1…' }); if (v != null) { e.note = v.trim(); save(); render(); } },
@@ -1185,7 +1232,7 @@ const A = {
 
   /* réglages */
   setRest: async () => { const v = await pickRest(db.settings.rest, 'Repos par défaut'); if (typeof v === 'number') { db.settings.rest = v; save(); render(); } },
-  setTg: el => { const k = el.dataset.k; db.settings[k] = !db.settings[k]; if (k === 'sound' && db.settings.sound) { unlockAudio(); beep(); } save(); render(); },
+  setTg: el => { const k = el.dataset.k; db.settings[k] = !db.settings[k]; if (k === 'sound' && db.settings.sound) { unlockAudio(); beep('demo'); } save(); render(); },
   setStep: el => { db.settings.step = +el.dataset.v; save(); render(); },
   setBar: el => { db.settings.bar = +el.dataset.v; save(); render(); },
   setPlate: el => { const v = +el.dataset.v, P = db.settings.plates, i = P.indexOf(v); if (i >= 0) P.splice(i, 1); else P.push(v); P.sort((x, y) => y - x); save(); render(); },
@@ -1252,7 +1299,7 @@ window.addEventListener('pagehide', write);
 
 /* ---------- démarrage ---------- */
 load();
-if (db.timer && Date.now() - db.timer.end > 15000) db.timer = null;
+if (db.timer && Date.now() - db.timer.end > GO_KEEP * 1000) db.timer = null;
 applyTheme();
 window.J2 = {
   get db() { return db; }, set db(v) { db = normalize(v); rev++; },
