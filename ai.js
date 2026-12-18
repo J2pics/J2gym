@@ -394,10 +394,11 @@ function movesCtx() {
   const n = N(), out = [];
   for (let i = 6; i >= 0; i--) {
     const k = n.dkey(Date.now() - i * 864e5), b = M.dayBurn(k);
-    if (b.steps || b.acts.length) out.push(`${k} : ${b.steps ? b.steps + ' pas' : 'pas non notés'}${b.acts.length ? ' · ' + b.acts.map(a => `${M.A_BY[a.k] ? M.A_BY[a.k][1] : a.k} ${M.actLine(a)} (≈${a.kcal} kcal)`).join(', ') : ''}`);
+    if (b.steps || b.acts.length || b.sess.length) out.push(`${k} : ${b.steps ? `${b.steps} pas (≈${b.ownKcal} kcal)` : 'pas non notés'}${b.acts.length ? ' · ' + b.acts.map(a => `${M.A_BY[a.k] ? M.A_BY[a.k][1] : a.k} ${M.actLine(a)} (≈${a.kcal} kcal)`).join(', ') : ''}${b.sess.length ? ` · ${b.sess.length} séance(s) de muscu (≈${b.sess.reduce((s, x) => s + x.kcal, 0)} kcal)` : ''}${b.total ? ` · dépense totale (TDEE) ≈${b.total} kcal` : ''}`);
   }
   const g = D().goal || {};
-  return { depenses_7_jours: out.length ? out : 'rien noté', objectif_calories: g.mode === 'perso' ? `choisi : ${g.kcal} kcal` + (g.daily ? ' + dépenses du jour' : '') : 'calculé' + (g.daily ? ' (base sédentaire + dépenses du jour)' : ''), eau_aujourdhui_ml: D().water[n.dkey(Date.now())] || 0 };
+  return { depenses_7_jours: out.length ? out : 'rien noté', calcul_depense: 'TDEE du jour = métabolisme de base (Mifflin-St Jeor) + pas (NEAT, 0,8 kcal/kg/km, au moins 4 000 pas) + sport (MET × kg × h) + digestion 10 %',
+    objectif_calories: g.mode === 'perso' ? `choisi : ${g.kcal} kcal` + (g.daily ? ' + pas au-delà de 4 000 et sport du jour' : '') : g.daily ? 'calculé : dépense du jour (TDEE) × phase' : 'calculé : dépense moyenne (métabolisme × niveau d’activité) × phase', eau_aujourdhui_ml: D().water[n.dkey(Date.now())] || 0 };
 }
 function ranksCtx() {
   const R = J.ranks; if (!R) return {};

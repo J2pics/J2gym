@@ -47,29 +47,39 @@ function calc(p, kg, type, rate) {
   return { kcal, p: pr, c: Math.max(0, Math.round((kcal - pr * 4 - f * 9) / 4)), f, tdee: Math.round(t), bmr: Math.round(b), weekly: (kcal - t) * 7 / 7700 };
 }
 /* objectif du jour selon le réglage « Objectif calories » (db.goal) :
-   - automatique (profil + phase) ou personnalisé (kcal choisies) ;
-   - dépenses du jour ajoutées (daily) : en automatique, la base devient « sédentaire » (métabolisme × 1,2) et on ajoute
-     la vraie dépense du jour (pas, sport, séances) × le rythme de la phase ; en personnalisé, la dépense s'ajoute telle quelle. */
+   - automatique : dépense (TDEE) × (1 + rythme de la phase). Avec « Suivre ma dépense du jour » (daily), c'est la dépense
+     DU JOUR (métabolisme + pas + sport + digestion, voir moves.js) ; sinon la dépense MOYENNE du profil (métabolisme × activité) ;
+   - personnalisé : kcal choisies, + (daily) les pas au-delà d'une journée calme et le sport.
+   src = 'jour' | 'moyenne' | 'perso' ; r = rythme de la phase (−0,2…) ; low = relevé au minimum conseillé. */
 const goalOf = () => { const g = D().goal || {}; return { mode: g.mode === 'perso' && g.kcal > 0 ? 'perso' : 'auto', kcal: g.kcal || null, daily: !!g.daily }; };
 const KMIN = 1200, KMAX = 6000;
 function macrosFor(kcal, kg, type) {
   const pr = Math.round(kg * (PH[type] || PH.maintien).prot), f = Math.round(Math.max(kg * 0.9, kcal * 0.25 / 9));
   return { p: pr, f, c: Math.max(0, Math.round((kcal - pr * 4 - f * 9) / 4)) };
 }
+const round10 = v => Math.round(v / 10) * 10;
 function targets(k) {
   const p = prof(), kg = kgNow(), ph = D().phase, type = ph ? ph.type : 'maintien', rate = ph ? ph.rate : 'normale';
   const auto = calc(p, kg, type, rate); if (!auto) return null;
-  const G = goalOf(), day = k || dkey(Date.now()), burn = G.daily && J.moves ? J.moves.dayBurn(day).total : 0;
-  let baseK, addK;
-  if (G.mode === 'perso') { baseK = Math.round(G.kcal); addK = burn; }
-  else if (G.daily) {
-    baseK = Math.round(auto.bmr * 1.2 * (1 + rateOf(type, rate)) / 10) * 10;
-    const floor = p.sex === 'f' ? 1200 : 1500; if (baseK < floor) baseK = floor;
-    addK = Math.round(burn * (1 + rateOf(type, rate)));
-  } else { baseK = auto.kcal; addK = 0; }
-  const kcal = baseK + addK;
-  return { ...auto, ...macrosFor(kcal, kg, type), kcal, baseK, addK, burn, mode: G.mode, daily: G.daily, auto: auto.kcal,
-    weekly: G.mode === 'perso' ? (G.kcal - auto.tdee) * 7 / 7700 : auto.weekly };
+  const G = goalOf(), day = k || dkey(Date.now()), r = rateOf(type, rate), floor = p.sex === 'f' ? 1200 : 1500;
+  const E = G.daily && J.moves ? J.moves.dayBurn(day) : null;
+  let kcal, baseK, addK = 0, src, low = false;
+  if (G.mode === 'perso') { src = 'perso'; baseK = Math.round(G.kcal); addK = E ? E.extra : 0; kcal = baseK + addK; }
+  else if (E && E.total) {
+    src = 'jour'; const raw = round10(E.total * (1 + r));
+    low = raw < floor; kcal = Math.max(floor, raw);
+    baseK = Math.max(floor, round10(E.calmTotal * (1 + r))); addK = Math.max(0, kcal - baseK);
+  } else { src = 'moyenne'; kcal = baseK = auto.kcal; low = kcal === floor && round10(auto.tdee * (1 + r)) < floor; }
+  return { ...auto, ...macrosFor(kcal, kg, type), kcal, baseK, addK, src, r, low, dep: E && E.total ? E.total : auto.tdee,
+    mode: G.mode, daily: G.daily, auto: auto.kcal, weekly: G.mode === 'perso' ? (G.kcal - auto.tdee) * 7 / 7700 : auto.weekly };
+}
+/* petit texte sous « Objectif » : d'où vient le chiffre */
+const pctTxt = r => (r < 0 ? '−\u00a0' : '+\u00a0') + Math.round(Math.abs(r) * 100) + '\u00a0%';   /* insécables : « − 20 % » ne se coupe pas */
+function goalSrcTxt(tg) {
+  if (tg.src === 'perso') return tg.addK ? `choisi + ${fk(tg.addK)} (pas, sport)` : 'choisi par toi';
+  if (tg.low) return 'minimum conseillé';
+  const w = tg.src === 'jour' ? 'du jour' : 'moyenne';
+  return tg.r ? `dépense ${w} ${pctTxt(tg.r)}` : `= ta dépense ${w}`;
 }
 
 /* ---------- pesées & phases ---------- */
@@ -595,7 +605,7 @@ function vNut(k) {
   ${J.hook('tip', 'nut')}
   <div class="card kcal2">
     <div class="krow">${ring(T.kcal, tg)}
-      <div class="kst">${tg ? `<button class="kgo" data-act="goalSheet" aria-label="Objectif : ${fk(tg.kcal)} kcal, modifier"><span>Objectif ${ic('edit')}</span><b>${fk(tg.kcal)}</b>${tg.addK ? `<small>dont +${fk(tg.addK)} dépensées</small>` : tg.mode === 'perso' ? '<small>choisi par toi</small>' : ''}</button>` : ''}<div><span>Mangé</span><b>${fk(Math.round(T.kcal))}</b></div></div></div>
+      <div class="kst">${tg ? `<button class="kgo" data-act="goalSheet" aria-label="Objectif : ${fk(tg.kcal)} kcal, modifier"><span>Objectif ${ic('edit')}</span><b>${fk(tg.kcal)}</b><small>${goalSrcTxt(tg)}</small></button>` : ''}<div><span>Mangé</span><b>${fk(Math.round(T.kcal))}</b></div></div></div>
     <div class="macros">${mac.map(([m, l]) => `<div><span>${l}</span><b>${fk(Math.round(T[m]))}${tg ? `<small> / ${tg[m]} g</small>` : '<small> g</small>'}</b>${tg ? bar(T[m], tg[m]) : ''}</div>`).join('')}</div>
     ${J.moves ? J.moves.ringRow(day) : ''}
   </div>
@@ -656,8 +666,8 @@ function vBody() {
     const A = ACT.find(a => a[0] === p.act) || ACT[2];
     h += `<div class="sec"><span class="lb ink">Profil</span><button class="lk" data-act="nav" data-to="profil">Modifier</button></div>
     <div class="card pgrid"><div><span>Sexe</span><b>${p.sex === 'f' ? 'Femme' : 'Homme'}</b></div><div><span>Âge</span><b>${ageNow()} ans</b></div><div><span>Taille</span><b>${p.cm} cm</b></div><div><span>Activité</span><b>${A[1]}</b></div>
-      ${tg ? `<div><span>Métabolisme de base</span><b>${fk(tg.bmr)} kcal</b></div><div><span>Dépense totale</span><b>${fk(tg.tdee)} kcal</b></div>` : ''}</div>
-    <p class="src">Calcul Mifflin-St Jeor × niveau d’activité. Ce sont des estimations : ajuste selon l’évolution de ton poids sur 2 à 3 semaines.</p>`;
+      ${tg ? `<div><span>Métabolisme de base</span><b>${fk(tg.bmr)} kcal</b></div><div><span>Dépense moyenne (TDEE)</span><b>${fk(tg.tdee)} kcal</b></div>` : ''}</div>
+    <p class="src">Métabolisme de base : Mifflin-St Jeor. Dépense moyenne = métabolisme × ton niveau d’activité ; la dépense de chaque jour (pas, sport) est dans Nutrition → « Dépense du jour ». Ce sont des estimations : ajuste selon l’évolution de ton poids sur 2 à 3 semaines.</p>`;
   }
   if (D().phases.length) h += `<div class="sec"><span class="lb ink">Phases passées</span></div><div class="card" style="padding:6px 16px">${D().phases.slice().reverse().map(x => `<div class="pastph"><b>${PH[x.type] ? PH[x.type].l : x.type}</b><span>${esc(DF.short.format(x.start))} → ${esc(DF.short.format(x.end))} · ${plural(Math.round((dayStart(x.end) - dayStart(x.start)) / 864e5) + 1, 'jour')}${x.startKg && x.endKg ? ' · ' + sign(x.endKg - x.startKg) + ' kg' : ''}</span></div>`).join('')}</div>`;
   return h;
@@ -724,26 +734,32 @@ function gsWeek() {
   const w = (gs.kcal - t.tdee) * 7 / 7700;
   return `Ta dépense moyenne est d’environ ${fk(t.tdee)} kcal : avec ${fk(gs.kcal)} kcal, ≈ <b>${sign(w, 2)} kg par semaine</b>${gs.kcal < (prof().sex === 'f' ? 1200 : 1500) ? '. <b class="red">Très bas</b> : en dessous de ' + (prof().sex === 'f' ? '1 200' : '1 500') + ' kcal, demande l’avis d’un professionnel.' : '.'}`;
 }
+/* objectif automatique d'aujourd'hui selon « Suivre ma dépense du jour » (sans enregistrer) */
+function gsAuto(daily) {
+  const t = targets(); if (!t) return null;
+  const p = prof(), floor = p.sex === 'f' ? 1200 : 1500, E = daily && J.moves ? J.moves.dayBurn(dkey(Date.now())) : null;
+  const A = ACT.find(a => a[0] === p.act) || ACT[2], ph = D().phase;
+  const phTxt = t.r ? `, puis ${pctTxt(t.r)} pour ta ${PH[ph.type].l.toLowerCase()}` : '';
+  if (E && E.total) return { kcal: Math.max(floor, round10(E.total * (1 + t.r))), unit: 'kcal aujourd’hui', txt: `Ta dépense du jour (TDEE ≈ ${fk(E.total)} kcal) : métabolisme + pas + sport + digestion${phTxt}. Elle change chaque jour.` };
+  return { kcal: t.auto, unit: 'kcal / jour', txt: `Ta dépense moyenne (≈ ${fk(t.tdee)} kcal) : métabolisme × ton activité (${esc(A[1].toLowerCase())})${phTxt}. Modifiable dans ton profil.` };
+}
 function gsRender() {
-  const t = targets(), p = prof(), ph = D().phase, type = ph ? ph.type : 'maintien', rate = ph ? ph.rate : 'normale';
-  const A = p ? ACT.find(a => a[0] === p.act) || ACT[2] : null;
-  const sed = t ? Math.max(p.sex === 'f' ? 1200 : 1500, Math.round(t.bmr * 1.2 * (1 + rateOf(type, rate)) / 10) * 10) : null;
-  const phTxt = ph ? PH[ph.type].l.toLowerCase() + (ph.type !== 'maintien' ? ' ' + (PH[ph.type].rates[ph.rate] || Object.values(PH[ph.type].rates)[0])[2] : '') : 'maintien';
+  const t = targets(), a = gsAuto(gs.daily);
   J.openSheet(`<div class="sh"><b class="h2">Objectif calories</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <div class="seg segw" style="margin-top:0"><button class="${gs.mode === 'auto' ? 'on' : ''}" data-act="gsMode" data-v="auto">Calculé pour moi</button><button class="${gs.mode === 'perso' ? 'on' : ''}" data-act="gsMode" data-v="perso">Je choisis</button></div>
-    ${gs.mode === 'auto' ? (t ? `<div class="gsv"><b class="big">${fk(t.auto)}</b><span>kcal / jour</span></div><p class="tx">Ton métabolisme × ton activité (${esc(A[1].toLowerCase())}), en ${esc(phTxt)}. Modifiable dans ton profil.</p>`
+    ${gs.mode === 'auto' ? (a ? `<div class="gsv"><b class="big" id="gsn">${fk(a.kcal)}</b><span id="gsu">${a.unit}</span></div><p class="tx" id="gst">${a.txt}</p>`
       : `<p class="tx" style="margin-top:12px">Complète ton profil pour un calcul automatique.</p>`)
     : `<div class="gsk"><button class="icb f" data-act="gsStep" data-d="-50" aria-label="Moins 50 kcal">−</button><label class="gsi"><input class="inp" id="gsk" type="text" inputmode="numeric" value="${gs.kcal}" data-in="gsk" aria-label="Calories par jour" autocomplete="off"><span>kcal / jour</span></label><button class="icb f" data-act="gsStep" data-d="50" aria-label="Plus 50 kcal">+</button></div>
       <p class="tx" id="gsw">${t ? gsWeek() : ''}</p>`}
-    <p class="lb grp">Dépenses du jour</p>
-    <button class="chk" data-act="gsDaily"><span class="sw ${gs.daily ? 'on' : ''}" id="gssw"></span><span>Ajouter mes dépenses du jour à l’objectif <small>pas, sport, séances de l’app</small></span></button>
-    <p class="tx gsx" id="gsx">${gsDailyTxt(sed)}</p>
+    <p class="lb grp">Dépense du jour</p>
+    <button class="chk" data-act="gsDaily"><span class="sw ${gs.daily ? 'on' : ''}" id="gssw"></span><span>Suivre ma dépense du jour <small>pas (NEAT), sport, séances de l’app</small></span></button>
+    <p class="tx gsx" id="gsx">${gsDailyTxt()}</p>
     <button class="btn wide" data-act="gsSave">Enregistrer</button>`, 'top');
 }
-function gsDailyTxt(sed) {
-  if (!gs.daily) return 'Tes dépenses s’affichent sans changer l’objectif : ton niveau d’activité compte déjà une moyenne de tes séances.';
-  return gs.mode === 'auto' ? `Ta base devient « sédentaire » (${sed ? fk(sed) + ' kcal' : 'métabolisme × 1,2'}), puis chaque jour on ajoute ce que tu as vraiment dépensé. Pense à noter tes pas et ton sport.`
-    : 'Ce que tu dépenses chaque jour (pas, sport, séances) s’ajoute à ton objectif.';
+function gsDailyTxt() {
+  if (!gs.daily) return gs.mode === 'auto' ? 'Objectif fixe : tes pas et ton sport s’affichent sans le changer (ton niveau d’activité compte déjà une moyenne).' : 'Tes pas et ton sport s’affichent sans changer l’objectif.';
+  return gs.mode === 'auto' ? 'Plus tu bouges, plus tu peux manger. Note tes pas (le soir) et ton sport ; sans pas notés, on compte une journée calme (4 000 pas).'
+    : 'Tes pas au-delà de 4 000 et ton sport s’ajoutent chaque jour à ton objectif.';
 }
 
 /* ---------- accueil, réglages ---------- */
@@ -865,8 +881,8 @@ Object.assign(J.A, {
   gsStep: el => { gs.kcal = Math.max(KMIN, Math.min(KMAX, Math.round((gs.kcal + +el.dataset.d) / 50) * 50)); const i = $('#gsk'); if (i) i.value = gs.kcal; const w = $('#gsw'); if (w) w.innerHTML = gsWeek(); },
   gsDaily: () => {
     gs.daily = !gs.daily; const sw = $('#gssw'); if (sw) sw.classList.toggle('on', gs.daily);
-    const t = targets(), p = prof(), ph = D().phase, type = ph ? ph.type : 'maintien', rate = ph ? ph.rate : 'normale';
-    const x = $('#gsx'); if (x) x.textContent = gsDailyTxt(t ? Math.max(p.sex === 'f' ? 1200 : 1500, Math.round(t.bmr * 1.2 * (1 + rateOf(type, rate)) / 10) * 10) : null);
+    const x = $('#gsx'); if (x) x.textContent = gsDailyTxt();
+    const a = gsAuto(gs.daily), n = $('#gsn'); if (a && n) { n.textContent = fk(a.kcal); $('#gsu').textContent = a.unit; $('#gst').innerHTML = a.txt; }
   },
   gsSave: () => {
     const i = $('#gsk'); if (i) { const v = num(i.value.replace(/\s/g, '')); if (v > 0) gs.kcal = Math.round(v); }
@@ -895,5 +911,5 @@ J.VIEWS.profil = () => vProfil();
 window.addEventListener('hashchange', () => { const r = location.hash.replace(/^#\//, '').split('/')[0]; if (r !== 'profil') pf = null; if (r !== 'nut') navDay = null; gs = null; });
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (J.route[0] === 'body') J.render(); }, 150); });
 
-J.nutr = { targets, calc, kgNow, ageNow, prof, phaseDay, trend, totals, dayFood, dkey, fromKey, mealNow, MEALS, PH, ACT, weekAvg, addFood, foodSheet, openFoodSearch, curDay, scaled, pickImage, unitsFor, parseQty, qtyText, searchCiq, loadCiqual, waterGoal, MS, todayTotals: () => totals(dayFood(dkey(Date.now()))) };
+J.nutr = { targets, calc, bmr, kgNow, ageNow, prof, phaseDay, trend, totals, dayFood, dkey, fromKey, mealNow, MEALS, PH, ACT, weekAvg, addFood, foodSheet, openFoodSearch, curDay, scaled, pickImage, unitsFor, parseQty, qtyText, searchCiq, loadCiqual, waterGoal, MS, todayTotals: () => totals(dayFood(dkey(Date.now()))) };
 })();

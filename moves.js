@@ -1,6 +1,12 @@
-/* J2shape — dépenses du jour : pas, activités (sport) et séances de l'app.
-   Dépense comptée = en plus du repos : (MET − 1) × poids × heures (Compendium des activités physiques, 2024).
-   db.moves['AAAA-MM-JJ'] = { steps, acts: [{ id, k, min, km, int, t }] } ; la dépense est recalculée avec le poids actuel. */
+/* J2shape — dépense du jour (TDEE) = métabolisme de base + activité quotidienne (NEAT : les pas) + sport + digestion.
+   - métabolisme de base : Mifflin-St Jeor sur 24 h (nutrition.js) ;
+   - pas : distance (une foulée ≈ 41,4 % de la taille) × 0,8 kcal par kg et par km = dépense totale de la marche
+     (≈ 0,04 kcal par pas à 70 kg ; 10 000 pas ≈ 450 kcal à 75 kg / 1,80 m). Une journée calme compte au moins 4 000 pas ;
+     les pas des marches / courses notées sont retirés (déjà comptés dans le sport) ;
+   - sport : MET × poids × heures (Compendium des activités physiques, 2024) ; séances de l'app : 5 MET (muscu normale) ;
+   - digestion (effet thermique des aliments) : 10 % du reste.
+   Repères : 4 000 pas sans sport ≈ métabolisme × 1,2 (« sédentaire ») ; 10 000 pas + 1 h de muscu ≈ × 1,55 (« actif »).
+   db.moves['AAAA-MM-JJ'] = { steps, acts: [{ id, k, min, km, int, t }] } ; tout est recalculé avec le poids actuel. */
 (() => {
 'use strict';
 const J = window.J2;
@@ -55,9 +61,12 @@ function metOf(a) {
   if (v && SPEED[a.k]) return interp(SPEED[a.k], v);
   return A[3][Math.max(0, INT.findIndex(x => x[0] === (a.int || 'mod')))];
 }
-const actKcal = (a, w = kgNow()) => Math.round(Math.max(0, metOf(a) - 1) * w * (a.min || 0) / 60);
-/* pas : seuls ceux au-delà de la vie de bureau (≈ 3 500) comptent, et pas ceux déjà comptés dans une marche / course notée */
-const STEP_BASE = 3500, STEP_K = 0.00045;
+const actKcal = (a, w = kgNow()) => Math.round(metOf(a) * w * (a.min || 0) / 60);
+const STEP_MIN = 4000, WALK_K = 0.8, STRIDE = 0.414, SESS_MET = 5, TEF = 0.1;
+const heightM = () => { const p = D().profile; return ((p && p.cm) || (p && p.sex === 'f' ? 164 : 176)) / 100; };
+const stepKm = n => n * STRIDE * heightM() / 1000;
+const stepKcal = (n, w = kgNow()) => Math.round(stepKm(n) * WALK_K * w);
+const kmTxt = km => fk(Math.round(km * 10) / 10) + ' km';
 const pace = (min, km) => { const s = Math.round(min * 60 / km); return Math.floor(s / 60) + ':' + J.pad2(s % 60); };
 function actLine(a) {
   const out = [J.dur((a.min || 0) * 60)];
@@ -70,14 +79,19 @@ function actLine(a) {
   } else if (!(SPEED[a.k] && a.km)) out.push(INT.find(x => x[0] === (a.int || 'mod'))[1].toLowerCase());
   return out.join(' · ');
 }
+/* dépense d'un jour : { steps (notés), own (sans ceux des marches / courses notées), counted (au moins 4 000), calm,
+   neat, sport, acts, sess, bmr, tef, total = TDEE (0 sans profil), calmTotal = TDEE d'une journée calme, extra = total − calmTotal } */
 function dayBurn(k) {
   const m = D().moves[k] || {}, w = kgNow();
   const acts = (m.acts || []).map(a => ({ ...a, kcal: actKcal(a, w) }));
-  const sess = D().sessions.filter(s => N().dkey(s.start) === k).map(s => { const min = Math.round((s.end - s.start) / 6e4); return { id: s.id, name: s.name, min, kcal: Math.round(4 * w * min / 60) }; }).filter(s => s.min >= 5);
-  const actSteps = acts.reduce((n, a) => n + (A_BY[a.k] ? A_BY[a.k][5] : 0) * (a.min || 0), 0);
-  const steps = m.steps || 0, stepsKcal = steps ? Math.round(Math.max(0, steps - actSteps - STEP_BASE) * STEP_K * w) : 0;
-  const total = stepsKcal + acts.reduce((n, a) => n + a.kcal, 0) + sess.reduce((n, s) => n + s.kcal, 0);
-  return { steps, stepsKcal, acts, sess, total };
+  const sess = D().sessions.filter(s => s.end && N().dkey(s.start) === k).map(s => { const min = Math.round((s.end - s.start) / 6e4); return { id: s.id, name: s.name, min, kcal: Math.round(SESS_MET * w * min / 60) }; }).filter(s => s.min >= 5);
+  const walk = acts.reduce((n, a) => n + (A_BY[a.k] ? A_BY[a.k][5] : 0) * (a.min || 0), 0);
+  const steps = m.steps || 0, own = Math.max(0, steps - walk), calm = own < STEP_MIN, counted = calm ? STEP_MIN : own;
+  const neat = stepKcal(counted, w), sport = acts.reduce((n, a) => n + a.kcal, 0) + sess.reduce((n, s) => n + s.kcal, 0);
+  const b = N().bmr(), bmr = b ? Math.round(b) : 0;
+  const tef = bmr ? Math.round((bmr + neat + sport) * TEF) : 0, total = bmr ? bmr + neat + sport + tef : 0;
+  const calmTotal = bmr ? Math.round((bmr + stepKcal(STEP_MIN, w)) * (1 + TEF)) : 0;
+  return { steps, walk, own, counted, calm, km: stepKm(counted), neat, ownKcal: stepKcal(own, w), sport, acts, sess, bmr, tef, total, calmTotal, extra: total ? Math.max(0, total - calmTotal) : 0 };
 }
 /* toutes les activités notées (pour les rangs cardio) */
 function allActs() {
@@ -97,34 +111,56 @@ const changed = () => { J.save(true); J.hook('movesChanged'); };
 
 /* ---------- carte « Dépenses » sous l'anneau des calories ---------- */
 function ringRow(day) {
-  const B = dayBurn(day), g = D().goal || {};
+  const B = dayBurn(day);
+  const sub = [B.steps ? fk(B.steps) + ' pas' : 'ajoute tes pas', B.acts.length ? plural(B.acts.length, 'activité') : '', B.sess.length ? plural(B.sess.length, 'séance') : ''].filter(Boolean).join(' · ');
   return `<button class="kdep" data-act="nav" data-to="dep/${day}"><span class="kd-i">${ic('flame')}</span>
-    <span class="t"><b>${B.total ? '≈ ' + fk(B.total) + ' kcal dépensées' : 'Dépenses du jour'}</b><span>${B.steps ? fk(B.steps) + ' pas' : 'Pas, sport'}${B.acts.length ? ' · ' + plural(B.acts.length, 'activité') : ''}${B.sess.length ? ' · ' + plural(B.sess.length, 'séance') : ''}${B.total && g.daily ? ' · ajoutées à l’objectif' : ''}</span></span>${ic('right')}</button>`;
+    <span class="t"><b>${B.total ? `Dépense du jour ≈ ${fk(B.total)} kcal` : 'Dépense du jour'}</b><span>${sub}</span></span>${ic('right')}</button>`;
+}
+/* carte « Dépense totale · TDEE » : 4 parts, une barre, une ligne par part avec son explication */
+const pctTxt = r => (r < 0 ? '−\u00a0' : '+\u00a0') + Math.round(Math.abs(r) * 100) + '\u00a0%';   /* insécables : « − 20 % » ne se coupe pas */
+function tdeeCard(B) {
+  if (!B.bmr) return `<button class="card pcta" data-act="nav" data-to="profil">${ic('user')}<span class="t"><b>Complète ton profil</b><span>Âge, taille, poids : pour calculer ta dépense totale (TDEE).</span></span><span class="go">→</span></button>`;
+  const tg = N().targets(navDay), G = D().goal || {};
+  const sp = B.acts.map(a => (A_BY[a.k] || A_BY.autre)[1]).concat(B.sess.length ? [plural(B.sess.length, 'séance')] : []);
+  const L = [
+    ['c0', 'Métabolisme de base', 'ton corps au repos, sur 24 h', B.bmr],
+    ['c1', 'Pas · NEAT', B.calm ? (B.own ? `${fk(B.own)} pas : on compte une journée calme (4 000)` : 'journée calme (4 000 pas) · note tes pas') : `${fk(B.counted)} pas · ${kmTxt(B.km)}`, B.neat],
+    ['c2', 'Sport', sp.length ? sp.join(' · ') : 'rien de noté', B.sport],
+    ['c3', 'Digestion des repas', '≈ 10 % de ta dépense', B.tef]
+  ];
+  let mode;
+  if (!tg) mode = '';
+  else if (tg.src === 'jour') mode = `${ic('check')}<span>Ton objectif suit cette dépense : <b>${fk(tg.kcal)} kcal</b>${tg.low ? ' (minimum conseillé)' : tg.r ? ` (${pctTxt(tg.r)})` : ''}</span>`;
+  else if (tg.src === 'perso') mode = G.daily ? `${ic('check')}<span>Tes pas au-delà de 4 000 et ton sport s’ajoutent à ton objectif (+${fk(tg.addK)})</span>` : `<span>Ton objectif est fixe : ${fk(tg.kcal)} kcal, choisi par toi.</span>`;
+  else mode = `<span>Ton objectif est fixe (${fk(tg.kcal)} kcal) : il suit ta dépense moyenne (${fk(tg.tdee)}), pas celle du jour.</span>`;
+  return `<div class="card tdee"><span class="lb">Dépense totale · TDEE</span><b class="big">≈ ${fk(B.total)} <small>kcal</small></b>
+    <div class="tbar" aria-hidden="true">${L.map(x => x[3] ? `<i class="${x[0]}" style="flex:${x[3]}"></i>` : '').join('')}</div>
+    <div class="tdl">${L.map(([c, l, s, v]) => `<div><i class="${c}"></i><span class="t"><b>${l}</b><small>${s}</small></span><b class="v">${v ? fk(v) : '0'}</b></div>`).join('')}</div>
+    ${mode ? `<button class="dmode" data-act="goalSheet">${mode}<i>Changer</i></button>` : ''}</div>`;
 }
 
 /* ---------- page « Dépenses » ---------- */
 let navDay = null;
 function vDep(k) {
   navDay = okDay(k) ? k : today();
-  const day = navDay, isToday = day === today(), B = dayBurn(day), G = D().goal || {}, sg = stepGoal();
+  const day = navDay, isToday = day === today(), B = dayBurn(day), sg = stepGoal();
   const kd = N().fromKey(day);
-  let h = J.head('Dépenses', '', { back: true });
+  let h = J.head('Dépense du jour', '', { back: true, small: 'Dépense' });
   h += `<div class="dnav"><button class="icb f" data-act="depDay" data-d="-1" aria-label="Jour précédent">${ic('left')}</button>
     <button class="dl" data-act="depDay" data-d="0">${isToday ? 'Aujourd’hui' : esc(DF.day.format(kd))}</button>
     <button class="icb f" data-act="depDay" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${ic('right')}</button></div>`;
-  h += `<div class="card deps"><div class="dtot"><span class="lb">Dépensé en plus du repos</span><b class="big">≈ ${fk(B.total)} <small>kcal</small></b></div>
-    <button class="dmode" data-act="goalSheet">${G.daily ? `${ic('check')}<span>Ajoutées à ton objectif du jour</span>` : `<span>Pas ajoutées à ton objectif : ton niveau d’activité compte déjà une moyenne de tes séances.</span>`}<i>Changer</i></button></div>`;
+  h += tdeeCard(B);
   /* pas */
   const pct = Math.min(100, Math.round(B.steps / sg * 100));
   h += `<div class="sec"><span class="lb ink">Pas</span><button class="lk" data-act="stepGoalSheet">Objectif : ${fk(sg)}</button></div>
-  <button class="card dstep" data-act="stepsEdit" data-d="${day}"><span class="kd-i">👣</span><span class="t"><b>${B.steps ? fk(B.steps) : 'Ajouter tes pas'}</b><span>${B.steps ? (B.stepsKcal ? '≈ ' + fk(B.stepsKcal) + ' kcal · ' : '') + pct + ' % de l’objectif' : 'Recopie le compteur de ton téléphone (Santé, Google Fit…)'}</span>
+  <button class="card dstep" data-act="stepsEdit" data-d="${day}"><span class="kd-i">👣</span><span class="t"><b>${B.steps ? fk(B.steps) : 'Ajouter tes pas'}</b><span>${B.steps ? `≈ ${fk(B.ownKcal)} kcal · ${kmTxt(stepKm(B.own))}${B.walk ? ' (hors marche / course notée)' : ''} · ${pct} %` : 'Recopie le compteur de ton téléphone (Santé, Google Fit…)'}</span>
     <span class="kbar"><i style="width:${pct}%"></i></span></span><span class="go">${ic('edit')}</span></button>`;
   /* activités */
   h += `<div class="sec"><span class="lb ink">Sport</span><button class="lk" data-act="actAdd" data-d="${day}">+ Activité</button></div>`;
   h += B.acts.length || B.sess.length ? `<div class="card dl2">${B.acts.map(a => { const A = A_BY[a.k] || A_BY.autre; return `<button class="drow" data-act="actEdit" data-d="${day}" data-id="${a.id}"><span class="em">${A[2]}</span><span class="t"><b>${esc(A[1])}</b><span>${esc(actLine(a))}</span></span><span class="k">+${fk(a.kcal)}</span></button>`; }).join('')}
     ${B.sess.map(s => `<button class="drow" data-act="nav" data-to="s/${s.id}"><span class="em">🏋️</span><span class="t"><b>${esc(s.name)}</b><span>Séance de l’app · ${J.dur(s.min * 60)}</span></span><span class="k">+${fk(s.kcal)}</span></button>`).join('')}</div>`
     : `<button class="card empty dadd" data-act="actAdd" data-d="${day}"><b>Rien de noté</b>Foot, course, vélo, natation… ajoute ce que tu as fait.</button>`;
-  h += `<p class="src">Estimations : dépense de l’activité au-dessus du repos (MET du Compendium des activités physiques) × ton poids (${fk(kgNow())} kg). Les pas de tes marches et courses notées ne sont pas comptés deux fois ; les séances de l’app comptent pour 4 MET.</p>`;
+  h += `<p class="src">Estimations pour ${fk(kgNow())} kg et ${fk(Math.round(heightM() * 100))} cm. Métabolisme de base : Mifflin-St Jeor. Pas : une foulée ≈ 41 % de ta taille, 0,8 kcal par kg et par km (10 000 pas ≈ ${fk(stepKcal(10000))} kcal pour toi) ; au moins 4 000 pas comptés, sans ceux des marches et courses notées. Sport : MET du Compendium des activités physiques × ton poids × la durée (séances de l’app : 5 MET). Digestion : 10 %. Vérifie avec ton poids sur 2 à 3 semaines.</p>`;
   return h;
 }
 
@@ -148,7 +184,7 @@ function actSheet() {
 function avTxt() {
   if (!av || !av.k || !(av.min > 0)) return 'Indique la durée pour voir la dépense.';
   const a = { k: av.k, min: av.min, km: av.km, int: av.int }, m = metOf(a), sp = speedOf(a);
-  return `≈ <b>${fk(actKcal(a))} kcal</b> en plus du repos <small>(${fk(Math.round(m * 10) / 10)} MET${sp ? ' · ' + (a.k === 'velo' ? fk(Math.round(sp * 10) / 10) + ' km/h' : a.k === 'natation' ? pace(a.min, a.km * 10) + ' /100 m' : a.k === 'rameur' ? pace(a.min, a.km * 2) + ' /500 m' : pace(a.min, a.km) + ' /km') : ''})</small>`;
+  return `≈ <b>${fk(actKcal(a))} kcal</b> dépensées <small>(${fk(Math.round(m * 10) / 10)} MET${sp ? ' · ' + (a.k === 'velo' ? fk(Math.round(sp * 10) / 10) + ' km/h' : a.k === 'natation' ? pace(a.min, a.km * 10) + ' /100 m' : a.k === 'rameur' ? pace(a.min, a.km * 2) + ' /500 m' : pace(a.min, a.km) + ' /km') : ''})</small>`;
 }
 const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.').replace(/\s/g, '')); return isFinite(x) ? x : null; };
 function avRefresh() {
@@ -212,5 +248,5 @@ Object.assign(J.A, {
 });
 J.VIEWS.dep = vDep;
 window.addEventListener('hashchange', () => { if (!/^#\/dep/.test(location.hash)) navDay = null; av = null; });
-J.moves = { dayBurn, allActs, stepDays, ringRow, ACTS, A_BY, actKcal, metOf, actLine, stepGoal };
+J.moves = { dayBurn, allActs, stepDays, ringRow, ACTS, A_BY, actKcal, metOf, actLine, stepGoal, stepKcal, STEP_MIN };
 })();
