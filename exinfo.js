@@ -232,7 +232,8 @@ J.on('exHead', id => {
 Object.assign(J.A, {
   exHow: el => {
     const e = J.exById(el.dataset.id);
-    J.openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>${bodyCard(e)}${howCard(e) || '<p class="tx">Exercice perso : ajoute tes repères dans sa note.</p>'}`);
+    J.openSheet(`<div class="sh"><b class="h2">${esc(e.name)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>${bodyCard(e)}${howCard(e) || '<p class="tx">Exercice perso : ajoute tes repères dans sa note.</p>'}
+      ${D().active && J.route[0] === 'wk' ? `<button class="ghost wide" data-act="nav" data-to="e/${e.id}" style="margin-top:12px">Mes records et ma progression</button>` : ''}`);
   },
   /* depuis le pavé de la séance : la charge en train d'être notée (pour un échauffement : celle des séries de travail) */
   calcPad: () => {
@@ -257,21 +258,16 @@ J.on('input', (k, t) => {
   cs.w = v > 0 && v < 1000 ? v : 0;
   const b = $('#clb'); if (b) b.innerHTML = calcBody();
 });
+/* pavé de la séance, question « Combien de kg ? » d'un exercice à disques : ce qu'il faut mettre de chaque côté → calculateur */
 J.on('padCalc', c => {
-  const e = c.e; if (e.type !== 'wr') return '';   /* toujours là (charge ou reps) : le pavé ne change pas de hauteur */
-  const W = c.st.w ?? (c.ph ? c.ph.w : null);
+  const e = c.e; if (e.type !== 'wr' || c.f !== 'w' || !hasPlates(e)) return '';
+  const W = c.st.w ?? (c.ph ? c.ph.w : null), bar = barOf(e), P = W != null ? platesFor(W, bar) : null;
   let body;
-  if (hasPlates(e)) {
-    const bar = barOf(e), P = W != null ? platesFor(W, bar) : null;
-    if (W == null) body = '<span class="t">Disques et échauffement</span>';
-    else if (!P) body = `<span class="t">Moins lourd que la barre (${fk(bar)} kg)</span>`;
-    else body = `<span class="pls" aria-hidden="true">${P.out.slice(0, 10).map(p => `<i class="p${pc(p)}" style="height:${Math.round((PH[p] || 18) * 0.4)}px"></i>`).join('')}</span>
-      <span class="t">${P.out.length ? `<b>${P.out.map(fk).join(' + ')}</b> par côté` : `Barre seule (${fk(bar)} kg)`}${P.rest ? ` · il manque ${fk(P.rest)} kg` : ''}</span>`;
-  } else {
-    const b = (J.prPass().best[e.id] || {}).e1; if (!b) return '';
-    body = `<span class="t">1RM estimé ≈ <b>${fk(Math.round(b * 2) / 2)} kg</b></span>`;
-  }
-  return `<button class="pcl" data-act="calcPad">${body}<small>Calculer</small>${ic('right')}</button>`;
+  if (W == null) body = '<span class="t">Quels disques mettre ?</span>';
+  else if (!P) body = `<span class="t">Moins lourd que la barre (${fk(bar)} kg)</span>`;
+  else body = `<span class="pls" aria-hidden="true">${P.out.slice(0, 10).map(p => `<i class="p${pc(p)}" style="height:${Math.round((PH[p] || 18) * 0.4)}px"></i>`).join('')}</span>
+    <span class="t">${P.out.length ? `Mets <b>${P.out.map(fk).join(' + ')} kg</b> de chaque côté` : `La barre seule (${fk(bar)} kg)`}${P.rest ? ` · il manque ${fk(P.rest)} kg` : ''}</span>`;
+  return `<button class="pcl" data-act="calcPad">${body}${ic('right')}</button>`;
 });
 J.exinfo = { bodyCard, howCard, zones, I };
 })();

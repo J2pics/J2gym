@@ -11,7 +11,7 @@ const seen = () => { const s = D().settings; if (!s.tips || typeof s.tips !== 'o
 
 /* ---------- astuces (une fois par écran) ---------- */
 const TIPS = {
-  wk2: 'Les chiffres gris reprennent ta série d’avant : si tu as fait pareil, touche juste ✓. Sinon touche la case, ajuste avec − / +, puis « Valider ». Le repos démarre tout seul.',
+  wk3: 'Les chiffres gris, c’est ce qui est prévu. Tu as fait pareil ? Touche juste ✓. Sinon touche les chiffres : l’app te demande le poids, puis les reps. Touche le nom d’un exercice pour voir comment le faire.',
   ex: 'Le bonhomme montre les muscles travaillés (rouge = principal). En dessous : comment bien faire le mouvement, ta courbe et tes records.',
   nut: 'Touche « Ajouter » pour chercher un aliment, ou scanne le code-barres. Tes aliments récents s’ajoutent en un geste.',
   rang: 'Chaque exercice a son rang, de Silver à French Monster. Crée ta ligue avec un pseudo pour te comparer à tes potes.',
@@ -57,7 +57,7 @@ J.on('homeQuick', ws => {
 /* ---------- page « Comment ça marche » ---------- */
 function vAide() {
   const S = [
-    ['🏋️', 'Faire une séance', ['Touche « Démarrer une séance libre » ou la flèche d’une routine.', 'Les chiffres gris reprennent ta série d’avant : si c’est pareil, touche juste ✓.', 'Sinon touche la case : − / + pour ajuster, ou tape la valeur, puis « Valider ». Le minuteur de repos se lance tout seul.', 'Sur une charge à la barre : touche la ligne des disques pour le calculateur (disques par côté, échauffement, charge selon les reps).'], 'start', '', 'Démarrer'],
+    ['🏋️', 'Faire une séance', ['Touche « Démarrer une séance libre » ou la flèche d’une routine.', 'Les chiffres gris, c’est ce qui est prévu : si tu as fait pareil, touche juste ✓. Le repos se lance tout seul.', 'Sinon touche les chiffres : l’app te demande le poids, puis les reps (− / + ou les chiffres), puis « Valider ».', 'Exercice à la barre : sous le poids, l’app te dit quels disques mettre de chaque côté (touche la ligne pour l’échauffement).', 'Touche le nom d’un exercice pour voir comment bien le faire.'], 'start', '', 'Démarrer'],
     ['💪', 'Les exercices', ['Suivi › Exercices : touche un exercice pour voir les muscles visés (le bonhomme), comment le faire, ta courbe et tes records.', '« Noter un max » pour enregistrer un record fait ailleurs.'], 'nav', 'ex', 'Voir les exercices'],
     ['📋', 'Programmes', ['Choisis un programme poids du corps tout prêt (débutant, maison, street workout, muscle-up, figures, sèche…).', '« Créer mon programme » : objectif, niveau, jours, durée, matériel, et il est prêt.', okAge(18) ? '« Créer avec l’IA » : décris ce que tu veux avec tes mots, puis demande des changements.' : 'Chaque séance du programme se modifie comme une routine.', ...(okAge(15) ? ['« Partager le programme » : dans ta ligue, tes potes le voient et le lancent en un geste.'] : [])], 'nav', 'prog', 'Les programmes'],
     ['📅', 'Planning', ['Remplis ta semaine type une fois : l’accueil te dit quoi faire chaque jour.', 'Décale ou annule une séance d’un geste.', 'Ajoute les rappels dans l’agenda de ton téléphone.'], 'nav', 'plan', 'Mon planning'],
