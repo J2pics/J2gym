@@ -200,7 +200,7 @@ async function wReg(k) {
 }
 /* relit les pas envoyés par le raccourci (au plus une fois toutes les `min` ms) */
 async function wPull(min = 120e3) {
-  const S = D().settings, k = S.wk;
+  const S = D().settings, k = S.wk, w0 = S.wt;
   if (!k || ws.busy || !wOk() || navigator.onLine === false || Date.now() - ws.at < min) return;
   ws.busy = true; ws.at = Date.now();
   let ch = false;
@@ -218,9 +218,10 @@ async function wPull(min = 120e3) {
   } catch (e) { ws.err = navigator.onLine === false ? 'offline' : 'err'; }
   finally { ws.busy = false; }
   if (ch) changed(); else J.save();
-  const st = $('#wstat');
+  const st = $('#wstat'), sh = $('#sheets .sheet');
   if (st) st.outerHTML = wStat();
-  else if (ch && ['dep', 'nut', 'home'].includes(J.route[0]) && !$('#sheets .sheet') && !document.body.classList.contains('pad')) { const y = scrollY; J.render(); scrollTo(0, y); }
+  /* la page derrière (aussi sous la feuille « Pas automatiques ») : nouveaux pas ou nouvel envoi du raccourci */
+  if ((ch || S.wt !== w0) && ['dep', 'nut', 'home'].includes(J.route[0]) && (!sh || sh.classList.contains('wsh')) && !document.body.classList.contains('pad')) { const y = scrollY; J.render(); scrollTo(0, y); }
 }
 function wStat() {
   const S = D().settings, n = (D().moves[today()] || {}).steps || 0;
