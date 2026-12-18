@@ -6,8 +6,7 @@
    - sport : MET × poids × heures (Compendium des activités physiques, 2024) ; séances de l'app : 5 MET (muscu normale) ;
    - digestion (effet thermique des aliments) : 10 % du reste.
    Repères : 4 000 pas sans sport ≈ métabolisme × 1,2 (« sédentaire ») ; 10 000 pas + 1 h de muscu ≈ × 1,55 (« actif »).
-   db.moves['AAAA-MM-JJ'] = { steps, sk: 'sante'|'main', st, acts: [{ id, k, min, km, int, t }] } ; tout est recalculé avec le poids actuel.
-   Pas automatiques (iPhone) : voir plus bas « pas automatiques ». */
+   db.moves['AAAA-MM-JJ'] = { steps, acts: [{ id, k, min, km, int, t }] } ; tout est recalculé avec le poids actuel. */
 (() => {
 'use strict';
 const J = window.J2;
@@ -112,7 +111,6 @@ const changed = () => { J.save(true); J.hook('movesChanged'); };
 
 /* ---------- carte « Dépenses » sous l'anneau des calories ---------- */
 function ringRow(day) {
-  wPull();
   const B = dayBurn(day);
   const sub = [B.steps ? fk(B.steps) + ' pas' : 'ajoute tes pas', B.acts.length ? plural(B.acts.length, 'activité') : '', B.sess.length ? plural(B.sess.length, 'séance') : ''].filter(Boolean).join(' · ');
   return `<button class="kdep" data-act="nav" data-to="dep/${day}"><span class="kd-i">${ic('flame')}</span>
@@ -153,13 +151,10 @@ function vDep(k) {
     <button class="icb f" data-act="depDay" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${ic('right')}</button></div>`;
   h += tdeeCard(B);
   /* pas */
-  const pct = Math.min(100, Math.round(B.steps / sg * 100)), M = D().moves[day] || {}, S = D().settings, auto = !!(S.wk && wOk());
-  J.after(() => wPull(30e3));
+  const pct = Math.min(100, Math.round(B.steps / sg * 100));
   h += `<div class="sec"><span class="lb ink">Pas</span><button class="lk" data-act="stepGoalSheet">Objectif : ${fk(sg)}</button></div>
-  <button class="card dstep" data-act="stepsEdit" data-d="${day}"><span class="kd-i">👣</span><span class="t"><b>${B.steps ? fk(B.steps) : 'Ajouter tes pas'}</b><span>${B.steps ? `≈ ${fk(B.ownKcal)} kcal · ${kmTxt(stepKm(B.own))}${B.walk ? ' (hors marche / course notée)' : ''} · ${pct} %${M.sk === 'sante' ? ' · Santé' : ''}` : auto ? 'Ils arrivent tout seuls depuis Santé (ou touche pour les noter)' : 'Recopie le compteur de ton téléphone (Santé, Google Fit…)'}</span>
-    <span class="kbar"><i style="width:${pct}%"></i></span></span><span class="go">${ic('edit')}</span></button>
-  ${auto ? `<button class="wlk on" data-act="wSheet">${ic('check')}<span>Pas automatiques depuis Santé · ${S.wt ? 'reçus ' + agoTxt(S.wt) : 'en attente du raccourci'}</span>${ic('right')}</button>`
-    : wOk() && !isAndroid ? `<button class="wlk" data-act="wSheet"><span>📲 Recevoir mes pas tout seuls depuis Santé (iPhone)</span>${ic('right')}</button>` : ''}`;
+  <button class="card dstep" data-act="stepsEdit" data-d="${day}"><span class="kd-i">👣</span><span class="t"><b>${B.steps ? fk(B.steps) : 'Ajouter tes pas'}</b><span>${B.steps ? `≈ ${fk(B.ownKcal)} kcal · ${kmTxt(stepKm(B.own))}${B.walk ? ' (hors marche / course notée)' : ''} · ${pct} %` : 'Recopie le compteur de ton téléphone (Santé, Google Fit…)'}</span>
+    <span class="kbar"><i style="width:${pct}%"></i></span></span><span class="go">${ic('edit')}</span></button>`;
   /* activités */
   h += `<div class="sec"><span class="lb ink">Sport</span><button class="lk" data-act="actAdd" data-d="${day}">+ Activité</button></div>`;
   h += B.acts.length || B.sess.length ? `<div class="card dl2">${B.acts.map(a => { const A = A_BY[a.k] || A_BY.autre; return `<button class="drow" data-act="actEdit" data-d="${day}" data-id="${a.id}"><span class="em">${A[2]}</span><span class="t"><b>${esc(A[1])}</b><span>${esc(actLine(a))}</span></span><span class="k">+${fk(a.kcal)}</span></button>`; }).join('')}
@@ -167,85 +162,6 @@ function vDep(k) {
     : `<button class="card empty dadd" data-act="actAdd" data-d="${day}"><b>Rien de noté</b>Foot, course, vélo, natation… ajoute ce que tu as fait.</button>`;
   h += `<p class="src">Estimations pour ${fk(kgNow())} kg et ${fk(Math.round(heightM() * 100))} cm. Métabolisme de base : Mifflin-St Jeor. Pas : une foulée ≈ 41 % de ta taille, 0,8 kcal par kg et par km (10 000 pas ≈ ${fk(stepKcal(10000))} kcal pour toi) ; au moins 4 000 pas comptés, sans ceux des marches et courses notées. Sport : MET du Compendium des activités physiques × ton poids × la durée (séances de l’app : 5 MET). Digestion : 10 %. Vérifie avec ton poids sur 2 à 3 semaines.</p>`;
   return h;
-}
-
-/* ---------- pas automatiques (iPhone) ----------
-   Une web app ne peut pas lire l'app Santé (Apple la réserve aux apps de l'App Store). Le raccourci iPhone « J2shape pas »
-   lit les pas du jour dans Santé et les envoie au serveur des ligues (GET ?a=pas&k=<code>&n=<pas>) ; une automatisation
-   le lance quand on ouvre une app de tous les jours (Santé n'est lisible que téléphone déverrouillé). L'app relit
-   (?a=wget) à l'ouverture, au retour dans l'app et toutes les 5 min. db.settings.wk = code (16 caractères tirés au sort,
-   sans lien avec le profil), wt = dernier envoi du raccourci ; db.moves[jour].sk = 'sante' | 'main', st = heure :
-   la valeur la plus récente gagne (une saisie à la main reste jusqu'au prochain envoi). 15 ans et plus (serveur). */
-const API = 'https://script.google.com/macros/s/AKfycbzlqe6PvV_S7qZ7ShsmJHg6F1LuquJRogk_A59YV0i1w5MQN6UBgX8NSABaDLzrF8igEA/exec';
-const W_ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const wOk = () => { const a = N().ageNow(); return a != null && a >= 15; };
-const isAndroid = /Android/i.test(navigator.userAgent);
-const wLink = k => `${API}?a=pas&k=${k}&n=`;
-const ws = { busy: false, at: 0, err: '', prep: false };
-function agoTxt(t) {
-  const m = Math.round((Date.now() - t) / 6e4);
-  if (m < 1) return 'à l’instant'; if (m < 60) return `il y a ${m} min`;
-  const h = Math.round(m / 60); return h < 24 ? `il y a ${h} h` : J.ago(t);
-}
-async function wCall(q) {
-  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
-  try { const r = await fetch(API + '?' + q, { cache: 'no-store', signal: ctl.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); }
-  finally { clearTimeout(to); }
-}
-const wCode = () => { const a = new Uint32Array(16); crypto.getRandomValues(a); return Array.from(a, x => W_ALPH[x % W_ALPH.length]).join(''); };
-async function wReg(k) {
-  let z = 'Europe/Paris'; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone || z; } catch (e) { /* fuseau inconnu */ }
-  const r = await wCall(`a=wnew&k=${k}&z=${encodeURIComponent(z)}`);
-  if (!r.ok) throw new Error(r.error || 'serveur');
-}
-/* relit les pas envoyés par le raccourci (au plus une fois toutes les `min` ms) */
-async function wPull(min = 120e3) {
-  const S = D().settings, k = S.wk, w0 = S.wt;
-  if (!k || ws.busy || !wOk() || navigator.onLine === false || Date.now() - ws.at < min) return;
-  ws.busy = true; ws.at = Date.now();
-  let ch = false;
-  try {
-    let r = await wCall('a=wget&k=' + k);
-    if (r.error === 'absent') { await wReg(k); r = { ok: true, d: {}, t: 0 }; }   /* effacé du serveur (60 j sans envoi) : réinscrit */
-    if (!r.ok) throw new Error(r.error || 'serveur');
-    for (const [day, v] of Object.entries(r.d || {})) {
-      const n = Array.isArray(v) ? Math.round(+v[0]) : NaN, t = Array.isArray(v) ? +v[1] : 0, m = D().moves[day] || {};
-      if (!okDay(day) || !(n >= 0) || !(t > 0) || (m.st || 0) >= t || (!n && !m.steps)) continue;
-      Object.assign(mv(day), { steps: n, sk: 'sante', st: t }); tidy(day); ch = true;
-    }
-    if (r.t) S.wt = r.t;
-    ws.err = '';
-  } catch (e) { ws.err = navigator.onLine === false ? 'offline' : 'err'; }
-  finally { ws.busy = false; }
-  if (ch) changed(); else J.save();
-  const st = $('#wstat'), sh = $('#sheets .sheet');
-  if (st) st.outerHTML = wStat();
-  /* la page derrière (aussi sous la feuille « Pas automatiques ») : nouveaux pas ou nouvel envoi du raccourci */
-  if ((ch || S.wt !== w0) && ['dep', 'nut', 'home'].includes(J.route[0]) && (!sh || sh.classList.contains('wsh')) && !document.body.classList.contains('pad')) { const y = scrollY; J.render(); scrollTo(0, y); }
-}
-function wStat() {
-  const S = D().settings, n = (D().moves[today()] || {}).steps || 0;
-  const txt = ws.busy ? 'Vérification…' : ws.err === 'offline' ? 'Pas de connexion : réessaie plus tard.' : ws.err ? 'Serveur injoignable : réessaie dans un moment.'
-    : S.wt ? `<b>Ça marche !</b> Reçu ${agoTxt(S.wt)} · ${fk(n)} pas aujourd’hui` : 'En attente : lance le raccourci une fois (▶︎) pour tester.';
-  return `<div class="wstat ${S.wt && !ws.err ? 'ok' : ''}" id="wstat">${S.wt && !ws.err ? ic('check') : ''}<span>${txt}</span><button data-act="wCheck">Vérifier</button></div>`;
-}
-const W_STEPS = `<ol class="wst">
-  <li><b>Copie ton lien</b><span>Il contient ton code secret : garde-le pour toi.</span><button class="btn plain" data-act="wCopy">${ic('copy')}Copier mon lien</button></li>
-  <li><b>Crée le raccourci</b><span>App <b>Raccourcis</b> → <b>+</b>, puis ajoute ces 3 actions (cherche leur nom) :</span>
-    <ul><li><b>Rechercher des échantillons de santé</b> : Type <b>Nombre de pas</b>, Date de début <b>aujourd’hui</b>, Regrouper par <b>Jour</b></li>
-      <li><b>Calculer les statistiques</b> : <b>Somme</b></li>
-      <li><b>Obtenir le contenu de l’URL</b> : colle ton lien, puis ajoute la variable <b>Statistiques</b> tout au bout</li></ul>
-    <span>Nomme-le « J2shape pas », touche ▶︎ et autorise tout (Santé, connexion).</span></li>
-  <li><b>Rends-le automatique</b><span>Onglet <b>Automatisation</b> → <b>+</b> → <b>App</b> → une app que tu ouvres souvent (WhatsApp, Snapchat…) → <b>Est ouverte</b> → <b>Exécuter immédiatement</b> → « J2shape pas ».</span></li>
-</ol>
-<p class="src">L’iPhone ne laisse lire Santé que téléphone déverrouillé : c’est pour ça que le raccourci part quand tu ouvres une app. Seul ton nombre de pas passe par notre serveur, avec ce code tiré au sort : ni ton nom, ni rien d’autre.</p>`;
-function wSheet() {
-  const S = D().settings, hd = `<div class="sh"><b class="h2">Pas automatiques</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>`;
-  if (!wOk()) { J.openSheet(`${hd}<p class="tx">À partir de 15 ans : tes pas passeraient par notre serveur. En attendant, note-les à la main : le soir, recopie le compteur de l’app Santé.</p>`, 'wsh'); return; }
-  if (isAndroid && !S.wk) { J.openSheet(`${hd}<p class="tx">Sur Android, une web app ne peut pas lire tes pas : Google le réserve aux vraies apps. Note-les à la main : le soir, recopie le compteur de Google Fit ou Samsung Health.</p>`, 'wsh'); return; }
-  const intro = '<p class="tx">L’app ne peut pas lire Santé elle-même : Apple le réserve aux apps de l’App Store. Un raccourci de ton iPhone le fait pour toi et envoie tes pas à J2shape tout seul. À régler une fois (3 min).</p>';
-  if (!S.wk) { J.openSheet(`${hd}${intro}<button class="btn wide" data-act="wOn">Activer</button>`, 'wsh'); return; }
-  J.openSheet(`${hd}${wStat()}${W_STEPS}<button class="ghost wide red" data-act="wStop" style="margin-top:14px">Arrêter les pas automatiques</button>`, 'wsh');
 }
 
 /* ---------- feuille activité ---------- */
@@ -284,25 +200,6 @@ J.on('input', (k, t) => {
 });
 
 Object.assign(J.A, {
-  wSheet: () => wSheet(),
-  wOn: async el => {
-    if (ws.prep) return; ws.prep = true; el.textContent = 'Activation…';
-    try { const k = wCode(); await wReg(k); Object.assign(D().settings, { wk: k, wt: 0 }); J.save(true); J.render(); wSheet(); }
-    catch (e) { el.textContent = 'Activer'; J.toast(navigator.onLine === false ? 'Pas de connexion' : 'Serveur injoignable : réessaie'); }
-    finally { ws.prep = false; }
-  },
-  wCopy: async () => {
-    const k = D().settings.wk; if (!k) return;
-    try { await navigator.clipboard.writeText(wLink(k)); J.toast('Lien copié : colle-le dans « Obtenir le contenu de l’URL »'); }
-    catch (e) { J.promptText('Ton lien (copie-le)', wLink(k), { ok: 'OK' }); }
-  },
-  wCheck: () => { const st = $('#wstat'); ws.at = 0; wPull(0); if (st && ws.busy) st.outerHTML = wStat(); },
-  wStop: async () => {
-    const k = D().settings.wk;
-    if (!await J.ask('Arrêter les pas automatiques ?', 'Les pas déjà reçus restent. Pense aussi à supprimer le raccourci et l’automatisation sur ton iPhone.', 'Arrêter', true)) return;
-    if (k) wCall('a=wdel&k=' + k).catch(() => {});
-    delete D().settings.wk; delete D().settings.wt; ws.err = ''; J.save(true); J.closeSheet(); J.render(); J.toast('Pas automatiques arrêtés');
-  },
   depDay: el => { const d = +el.dataset.d, k = d === 0 ? today() : N().dkey(N().fromKey(navDay || today()) + d * 864e5 + 3 * 3600e3); location.replace('#/dep/' + k); },
   stepsEdit: async el => {
     const k = el.dataset.d || today(), cur = (D().moves[k] || {}).steps || 0;
@@ -310,7 +207,7 @@ Object.assign(J.A, {
     if (v == null) return;
     const n = Math.round(num(v) || 0);
     if (n < 0 || n > 120000) { J.toast('Nombre de pas invalide'); return; }
-    Object.assign(mv(k), { steps: n, sk: 'main', st: Date.now() }); tidy(k); changed(); J.render();
+    mv(k).steps = n; tidy(k); changed(); J.render();
     if (n) J.toast(`${fk(n)} pas enregistrés`);
   },
   stepGoalSheet: () => {
@@ -351,7 +248,5 @@ Object.assign(J.A, {
 });
 J.VIEWS.dep = vDep;
 window.addEventListener('hashchange', () => { if (!/^#\/dep/.test(location.hash)) navDay = null; av = null; });
-J.moves = { dayBurn, allActs, stepDays, ringRow, ACTS, A_BY, actKcal, metOf, actLine, stepGoal, stepKcal, STEP_MIN, wPull };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) wPull(20e3); });   /* retour dans l'app (après WhatsApp…) */
-setInterval(() => { if (!document.hidden) wPull(); }, 300e3);
+J.moves = { dayBurn, allActs, stepDays, ringRow, ACTS, A_BY, actKcal, metOf, actLine, stepGoal, stepKcal, STEP_MIN };
 })();

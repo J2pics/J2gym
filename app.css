@@ -860,25 +860,6 @@ body[data-r="coach"] #app{padding-bottom:calc(var(--sab) + 160px + var(--kb,0px)
 .tdl .t small{display:block;font-size:12px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tdl .v{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;flex:none}
 .dmode b{color:var(--ink)}
-/* pas automatiques : Santé → raccourci iPhone → serveur → l'app */
-.wlk{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:6px;padding:4px 8px 4px 12px;border-radius:14px;text-align:left;font-size:13px;font-weight:700;color:var(--acc)}
-.wlk span{flex:1;min-width:0}
-.wlk svg{width:16px;height:16px;flex:none}
-.wlk.on{color:var(--dim);font-weight:600}
-.wlk.on svg:first-child{color:#22a565}
-.wstat{display:flex;align-items:center;gap:10px;margin:0 0 18px;padding:10px 8px 10px 14px;border-radius:14px;background:var(--field);font-size:13px;font-weight:600;line-height:1.35}
-.wstat span{flex:1;min-width:0}
-.wstat>svg{width:20px;height:20px;color:#22a565;flex:none}
-.wstat button{flex:none;height:34px;padding:0 12px;border-radius:99px;box-shadow:0 0 0 1px var(--line2) inset;font-weight:800;font-size:12.5px;color:var(--acc)}
-.wst{list-style:none;counter-reset:w;margin:0;padding:0;display:grid;gap:16px}
-.wst>li{counter-increment:w;position:relative;padding-left:40px;font-size:13.5px;line-height:1.45}
-.wst>li::before{content:counter(w);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:grid;place-items:center;font-weight:800;font-size:13px}
-.wst>li>b{display:block;font-size:14.5px;margin-bottom:2px}
-.wst>li>span{display:block;color:var(--dim)}
-.wst b{color:var(--ink)}
-.wst ul{margin:6px 0;padding-left:18px;display:grid;gap:5px;color:var(--dim)}
-.wst .btn{margin-top:8px;display:inline-flex;align-items:center;gap:8px}
-.wst .btn svg{width:17px;height:17px}
 .dmode{display:flex;align-items:center;gap:8px;width:100%;text-align:left;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim);font-weight:600;line-height:1.35}
 .dmode svg{width:18px;height:18px;color:#22a565}
 .dmode span{flex:1}
