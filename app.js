@@ -61,7 +61,7 @@ const restLabel = s => s ? clock(s) : 'Off';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '12';
+const APP_V = '13';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -119,7 +119,9 @@ function normalize(d) {
   if (s0.accent && !s0.theme) d.settings.theme = s0.accent === 'jaune' ? 'salle' : 'bois';   /* ancien réglage « couleur » */
   delete d.settings.accent;
   if (!THEMES[d.settings.theme]) d.settings.theme = 'bois';
-  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends', 'maxes']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['exercises', 'routines', 'sessions', 'weights', 'phases', 'foodRecent', 'coach', 'measures', 'friends', 'maxes', 'leagues', 'shares']) if (!Array.isArray(d[k])) d[k] = [];
+  d.leagues = d.leagues.filter(l => l && /^[A-Z0-9]{8}$/.test(l.lg)).map(l => ({ ...l, m: Array.isArray(l.m) ? l.m : [], p: Array.isArray(l.p) ? l.p : [] }));
+  d.shares = d.shares.filter(s => s && /^[A-Z0-9]{8}$/.test(s.sh));
   d.maxes.sort((a, b) => a.t - b.t);
   const pl = d.plan && typeof d.plan === 'object' ? d.plan : {};
   d.plan = { week: Array.isArray(pl.week) && pl.week.length === 7 ? pl.week.map(x => (Array.isArray(x) ? x : [])) : [[], [], [], [], [], [], []], one: Array.isArray(pl.one) ? pl.one : [], skip: Array.isArray(pl.skip) ? pl.skip : [], time: /^\d\d:\d\d$/.test(pl.time || '') ? pl.time : '18:00', since: /^\d{4}-\d\d-\d\d$/.test(pl.since || '') ? pl.since : '' };
@@ -724,6 +726,7 @@ function vSession(id) {
     return `<tr><td>${lab}</td><td>${setTxt(st, e)}${P.flags[ii] && P.flags[ii][si] ? ' <span class="pr">Record</span>' : ''}</td><td class="r">${e.type === 'wr' && st.t !== 'w' && st.r ? '1RM ≈ ' + fk(Math.round(e1rm(st.w, st.r) * 2) / 2) : ''}</td></tr>`; }).join('')}</table></div>`; }).join('')}
   <div class="wk-end"><button class="btn wide" data-act="redo" data-id="${id}">Refaire cette séance</button>
     <div class="btns2" style="margin-top:0"><button class="ghost" data-act="editS" data-id="${id}">Modifier</button><button class="ghost" data-act="toRoutine" data-id="${id}">En faire une routine</button></div>
+    ${hook('sessionEnd', id)}
     <button class="ghost wide red" data-act="delS" data-id="${id}">Supprimer la séance</button></div>`;
 }
 
@@ -861,7 +864,7 @@ function vRoutine(id) {
     <input class="reps" type="text" placeholder="reps" value="${esc(x.reps || '')}" data-in="reps" data-i="${i}" aria-label="Objectif de reps" autocomplete="off">
     <div class="mv"><button data-act="rMove" data-i="${i}" data-v="-1" aria-label="Monter" ${i ? '' : 'disabled'}>${ic('up')}</button><button data-act="rMove" data-i="${i}" data-v="1" aria-label="Descendre" ${i < draft.items.length - 1 ? '' : 'disabled'}>${ic('down')}</button></div></div></div>`; }).join('') || '<div class="empty"><b>Aucun exercice</b>Ajoute les exercices de ta routine.</div>'}</div>
   <button class="btn wide" style="margin-top:12px" data-act="rAdd">Ajouter des exercices</button>
-  ${id !== 'new' ? '<div class="wk-end"><button class="btn wide lt" data-act="rStart">Démarrer cette routine</button><button class="ghost wide red" data-act="rRemove">Supprimer la routine</button></div>' : ''}`;
+  ${id !== 'new' ? `<div class="wk-end"><button class="btn wide lt" data-act="rStart">Démarrer cette routine</button>${hook('routineEnd', id)}<button class="ghost wide red" data-act="rRemove">Supprimer la routine</button></div>` : ''}`;
 }
 function saveDraft() {
   if (!draft) return null;

@@ -71,6 +71,7 @@ function vPlan() {
   h += `<div class="sec"><span class="lb ink">Semaine type</span><span class="dim" style="font-size:12.5px">${nWeek ? plural(nWeek, 'séance') + ' / sem' : 'se répète chaque semaine'}</span></div>
   <div class="card pl-wk">${WD.map((l, w) => `<div class="pl-w"><b>${WS[w]}</b><div class="its">${P0.week[w].filter(lab).map(it => { const L = lab(it); return `<button class="pl-i" data-act="plWk" data-w="${w}" data-key="${esc(keyI(it))}"><span>${L.e}</span>${esc(L.n)}</button>`; }).join('') || '<span class="pl-r">Repos</span>'}</div>
     <button class="icb pl-add" data-act="plAdd" data-w="${w}" aria-label="Ajouter le ${l.toLowerCase()}">${ic('plus')}</button></div>`).join('')}</div>`;
+  h += J.hook('planShare', nWeek > 0);
   h += `<div class="sec"><span class="lb ink">Cette semaine</span></div><div class="card pl-ag">${agenda(ws, 7)}</div>`;
   h += `<div class="sec"><span class="lb ink">Semaine prochaine</span></div><div class="card pl-ag">${agenda(addDays(ws, 7), 7)}</div>`;
   h += `<div class="sec"><span class="lb ink">Rappels</span></div>

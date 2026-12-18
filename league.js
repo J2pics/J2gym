@@ -8,7 +8,8 @@
    Chaque exercice a son rang (standards.js) ; Force et Poids du corps = moyenne des 3 meilleurs exercices,
    Cardio = meilleure perf, Général = moyenne des 3 meilleures maîtrises.
    Classement : web app Apps Script « J2shape classement (amis) » (Desktop\J2gym-classement) ; seuls le pseudo,
-   les 5 scores, 4 records courts et le rang + record de chaque exercice sont publiés, lisibles par qui a le code ami. */
+   les 5 scores, 4 records courts et le rang + record de chaque exercice sont publiés, lisibles par qui a le code ami.
+   Ligues : groupes d'amis (50 max) avec un classement commun, rejoints par code ou lien #/ligue/<CODE> (db.leagues). */
 (() => {
 'use strict';
 const J = window.J2;
@@ -278,37 +279,156 @@ function friendsBlock(R) {
   else if (L.lost) h += `<div class="card ami-join"><b class="h2">Profil en ligne introuvable</b><p>Ton code ${codeTxt(L.id)} n’existe plus (inactif trop longtemps ou supprimé). Crée un nouveau code et renvoie-le à tes amis.</p><button class="btn wide" data-act="amiJoin">Nouveau code ami</button></div>`;
   else h += `<div class="card ami-code"><div class="t"><span class="lb">Ton code ami</span><b class="big">${codeTxt(L.id)}</b><span class="pn">${esc(L.n)} · <button class="lk" data-act="amiName">changer de pseudo</button></span></div>
     <div class="b"><button class="icb f" data-act="amiShare" aria-label="Partager mon code">${ic('share')}</button><button class="icb f" data-act="amiCopy" aria-label="Copier mon code">${ic('copy')}</button></div></div>`;
-  if (!F.length) return h + (L && !L.lost ? `<button class="card empty ami-e" data-act="amiAdd"><b>Aucun ami</b>Ajoute le code d’un pote, ou envoie-lui le tien.</button>` : '');
-  const xc = cat.startsWith('x:') ? D().exercises.find(e => e.id === cat.slice(2)) : null;
-  h += `<div class="chips ami-cats">${CATS.map(([k, l]) => `<button class="chip ${k === cat ? 'on' : ''}" data-act="amiCat" data-k="${k}">${l}</button>`).join('')}<button class="chip ami-xc ${xc ? 'on' : ''}" data-act="amiExPick">${xc ? esc(xc.name) : 'Par exercice'} ▾</button></div>`;
-  h += `${xc ? `<div class="ami-xh"><span class="lb ink">${esc(xc.name)}</span><button class="lk" data-act="amiExPick">Changer d’exercice</button></div>` : ''}<div class="card ami-l" id="amil">${boardRows(R)}</div>`;
-  J.after(() => { const c = document.querySelector('.ami-cats .chip.on'); if (c && c.parentNode.scrollTo) c.parentNode.scrollTo({ left: c.offsetLeft - 16 }); });
+  if (!F.length) return h + (L && !L.lost ? `<button class="card empty ami-e" data-act="amiAdd"><b>Aucun ami</b>Ajoute le code d’un pote, ou envoie-lui le tien.</button>` + lgBlock(R) : '');
+  h += catChips() + `<div class="card ami-l" id="amil">${boardRows(R)}</div>`;
   h += `<p class="src ami-st" id="amist">${stTxt()}</p>`;
-  return h;
+  return h + lgBlock(R);
 }
-function boardRows(R) {
-  if (cat.startsWith('x:')) return exBoard(R, cat.slice(2));
-  const L = D().league, ci = Math.max(0, CATS.findIndex(c => c[0] === cat));
+function catChips() {
+  const xc = cat.startsWith('x:') ? D().exercises.find(e => e.id === cat.slice(2)) : null;
+  J.after(() => { const c = document.querySelector('.ami-cats .chip.on'); if (c && c.parentNode.scrollTo) c.parentNode.scrollTo({ left: c.offsetLeft - 16 }); });
+  return `<div class="chips ami-cats">${CATS.map(([k, l]) => `<button class="chip ${k === cat ? 'on' : ''}" data-act="amiCat" data-k="${k}">${l}</button>`).join('')}<button class="chip ami-xc ${xc ? 'on' : ''}" data-act="amiExPick">${xc ? esc(xc.name) : 'Par exercice'} ▾</button></div>`
+    + (xc ? `<div class="ami-xh"><span class="lb ink">${esc(xc.name)}</span><button class="lk" data-act="amiExPick">Changer d’exercice</button></div>` : '');
+}
+/* qui est dans le classement : les amis, ou les membres d'une ligue (sans moi : mes rangs sont pris en direct) */
+function people(lg) {
+  if (!lg) return { list: D().friends.filter(f => !f.gone), gone: D().friends.filter(f => f.gone), act: 'amiOpen', lg: '', noun: 'ami' };
+  const me = myId();
+  return { list: (lg.p || []).filter(p => p.id !== me), gone: [], act: 'lgMem', lg: lg.lg, noun: 'membre' };
+}
+function boardRows(R, lg) {
+  if (cat.startsWith('x:')) return exBoard(R, cat.slice(2), 0, lg);
+  const L = D().league, ci = Math.max(0, CATS.findIndex(c => c[0] === cat)), P = people(lg);
   const me = { id: '', n: L && !L.lost ? L.n : 'Toi', r: scArr(R), h: hlArr(R), me: true };
-  const rows = [me, ...D().friends.filter(f => !f.gone)].sort((a, b) => ((b.r || [])[ci] || 0) - ((a.r || [])[ci] || 0));
-  const gone = D().friends.filter(f => f.gone);
+  const rows = [me, ...P.list].sort((a, b) => ((b.r || [])[ci] || 0) - ((a.r || [])[ci] || 0));
+  const gone = P.gone;
   const sub = x => { if (ci === 0) { const r = x.r || [], bi = [1, 2, 3, 4].reduce((a, i) => (r[i] || 0) > (r[a] || 0) ? i : a, 1); return r[bi] ? `${CATS[bi][1]} ${TN[tierOf(r[bi])]}` : ''; } return (x.h || [])[ci - 1] || ''; };
   return rows.map((x, i) => { const sc = (x.r || [])[ci] || 0, t = tierOf(sc);
-    return `<button class="ami-r ${x.me ? 'me' : ''}" data-act="${x.me ? 'amiMe' : 'amiOpen'}" data-id="${x.id}"><span class="pos">${i + 1}</span>${badge(sc)}<span class="t"><b>${esc(x.n)}${x.me ? '<i>toi</i>' : ''}</b><span>${TN[t]}${sub(x) ? ' · ' + esc(sub(x)) : ''}</span></span><span class="pc">${t ? (t >= 7 ? 'MAX' : pctOf(sc) + ' %') : ''}</span></button>`; }).join('')
+    return `<button class="ami-r ${x.me ? 'me' : ''}" data-act="${x.me ? 'amiMe' : P.act}" data-id="${x.id}" data-lg="${P.lg}"><span class="pos">${i + 1}</span>${badge(sc)}<span class="t"><b>${esc(x.n)}${x.me ? '<i>toi</i>' : ''}</b><span>${TN[t]}${sub(x) ? ' · ' + esc(sub(x)) : ''}</span></span><span class="pc">${t ? (t >= 7 ? 'MAX' : pctOf(sc) + ' %') : ''}</span></button>`; }).join('')
     + gone.map(x => `<button class="ami-r gone" data-act="amiOpen" data-id="${x.id}"><span class="pos">–</span>${badge(0)}<span class="t"><b>${esc(x.n)}</b><span>Profil supprimé</span></span><span class="pc"></span></button>`).join('');
 }
 /* classement sur un exercice : rang + record de chacun */
-function exBoard(R, id, lim) {
-  const L = D().league, mine = R.by[id];
+function exBoard(R, id, lim, lg) {
+  const L = D().league, mine = R.by[id], P = people(lg);
   const rows = [];
   if (mine) rows.push({ me: true, id: '', n: L && !L.lost ? L.n : 'Toi', sc: mine.sc, v: mine.vtxt });
-  for (const f of D().friends) { if (f.gone) continue; const x = xDec(f.x)[id]; if (x) rows.push({ id: f.id, n: f.n, sc: x.sc, v: xTxt(id, x.v) }); }
+  for (const f of P.list) { const x = xDec(f.x)[id]; if (x) rows.push({ id: f.id, n: f.n, sc: x.sc, v: xTxt(id, x.v) }); }
   rows.sort((a, b) => b.sc - a.sc);
-  const missing = D().friends.filter(f => !f.gone && !xDec(f.x)[id]).length;
+  const missing = P.list.filter(f => !xDec(f.x)[id]).length;
   if (!rows.length) return `<p class="ami-none">Personne n’a encore de record sur cet exercice.</p>`;
   return rows.slice(0, lim || 99).map((x, i) => { const t = tierOf(x.sc);
-    return `<button class="ami-r ${x.me ? 'me' : ''}" data-act="${x.me ? 'nav' : 'amiOpen'}" data-to="e/${id}" data-id="${x.id}"><span class="pos">${i + 1}</span>${badge(x.sc)}<span class="t"><b>${esc(x.n)}${x.me ? '<i>toi</i>' : ''}</b><span>${TN[t]} · ${esc(x.v)}</span></span><span class="pc">${t ? (t >= 7 ? 'MAX' : pctOf(x.sc) + ' %') : ''}</span></button>`; }).join('')
-    + (!lim && (missing || !mine) ? `<p class="ami-none">${!mine ? 'Tu n’as pas encore de record ici. ' : ''}${missing ? `${plural(missing, 'ami')} sans record sur cet exercice.` : ''}</p>` : '');
+    return `<button class="ami-r ${x.me ? 'me' : ''}" data-act="${x.me ? 'nav' : P.act}" data-to="e/${id}" data-id="${x.id}" data-lg="${P.lg}"><span class="pos">${i + 1}</span>${badge(x.sc)}<span class="t"><b>${esc(x.n)}${x.me ? '<i>toi</i>' : ''}</b><span>${TN[t]} · ${esc(x.v)}</span></span><span class="pc">${t ? (t >= 7 ? 'MAX' : pctOf(x.sc) + ' %') : ''}</span></button>`; }).join('')
+    + (!lim && (missing || !mine) ? `<p class="ami-none">${!mine ? 'Tu n’as pas encore de record ici. ' : ''}${missing ? `${plural(missing, P.noun)} sans record sur cet exercice.` : ''}</p>` : '');
+}
+/* ---------- ligues ---------- */
+const LG_MAX = 10;
+let pendingLg = '';
+const myId = () => { const L = D().league; return L && !L.lost ? L.id : ''; };
+const lgBy = c => D().leagues.find(l => l.lg === c);
+const normCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function lgStore(x) {
+  let l = lgBy(x.lg);
+  if (!l) { l = { lg: x.lg, at: Date.now(), p: [] }; D().leagues.push(l); }
+  Object.assign(l, { n: x.n, o: x.o, m: Array.isArray(x.m) ? x.m : [], gone: false, out: false });
+  if (Array.isArray(x.p)) l.p = x.p.map(q => ({ id: q.id, n: q.n, r: q.r, h: q.h, x: q.x || '', t: q.t }));
+  const me = myId(); if (me && !l.m.includes(me)) l.out = true;
+  return l;
+}
+/* ma place au général dans la ligue */
+function lgPos(l, R) {
+  const me = scArr(R)[0], P = people(l).list;
+  return 1 + P.filter(p => ((p.r || [])[0] || 0) > me).length;
+}
+const ordinal = n => n === 1 ? '1er' : n + 'e';
+function lgIcon(l) {
+  const w = Array.from(String(l.n || '?').trim()).filter(ch => /\p{L}|\p{N}/u.test(ch));
+  return `<span class="lg-ic" aria-hidden="true">${esc((w[0] || '?').toUpperCase())}</span>`;
+}
+function lgBlock(R) {
+  const L = D().league; if (!L || L.lost) return '';
+  const LG = D().leagues;
+  let h = `<div class="sec"><span class="lb ink">Tes ligues</span>${LG.length < LG_MAX ? '<button class="lk" data-act="lgJoinCode">Rejoindre</button>' : ''}</div>`;
+  h += LG.map(l => { const n = l.m.length, pos = lgPos(l, R);
+    return `<button class="card lg-c" data-act="nav" data-to="ligue/${l.lg}">${lgIcon(l)}<span class="t"><b>${esc(l.n)}</b><span>${l.gone ? 'Ligue supprimée' : l.out ? 'Tu n’en fais plus partie' : `${plural(n, 'membre')} · ${ordinal(pos)} au général`}</span></span>${ic('right')}</button>`; }).join('');
+  if (LG.length < LG_MAX) h += `<button class="card lg-new" data-act="lgNew"><span class="lg-ic plus">${ic('plus')}</span><span class="t"><b>Créer une ligue</b><span>Un classement rien qu’à vous (ta salle, ton équipe, ta classe…). Tous tes amis d’un coup, puis invite les autres avec un lien.</span></span></button>`;
+  return h;
+}
+const lgv = { c: '', p: null, err: '' };
+function vLigue(code) {
+  const c = normCode(code);
+  defs();
+  const l = CODE_RE.test(c) ? lgBy(c) : null;
+  let h = J.head(l && !l.gone ? esc(l.n) : 'Ligue', '', { back: true });
+  if (!CODE_RE.test(c)) return h + '<div class="card empty"><b>Lien invalide</b>Le code d’une ligue fait 8 lettres et chiffres.</div>';
+  const age = ageNow();
+  if (age != null && age < 15) return h + '<div class="card empty"><b>À partir de 15 ans</b>Les ligues en ligne sont réservées aux 15 ans et plus.</div>';
+  if (l && !l.gone && !l.out) return h + lgMain(l);
+  if (lgv.c !== c) { lgv.c = c; lgv.p = null; lgv.err = '';
+    call(API + '?a=lget&lg=' + c).then(j => { lgv.p = (j && j.ok && j.l[0]) || false; }).catch(() => { lgv.err = 'net'; }).finally(() => { if (J.route[0] === 'ligue') J.render(); }); }
+  const forget = l ? `<button class="ghost wide" data-act="lgForget" data-lg="${c}" style="margin-top:12px">Retirer de mes ligues</button>` : '';
+  if (lgv.err) return h + `<div class="card empty"><b>Pas de connexion</b>Ligue ${codeTxt(c)}. Réessaie une fois en ligne.</div>${forget}`;
+  if (lgv.p === null) return h + `<div class="card empty"><b>Recherche…</b>Ligue ${codeTxt(c)}</div>`;
+  if (!lgv.p) return h + `<div class="card empty"><b>Ligue introuvable</b>${l ? 'Cette ligue a été supprimée.' : `Le code ${codeTxt(c)} ne correspond à aucune ligue.`}</div>${forget}`;
+  const x = lgv.p, top = (x.p || []).slice().sort((a, b) => ((b.r || [])[0] || 0) - ((a.r || [])[0] || 0));
+  return h + `<div class="card rk-inv lg-inv">${lgIcon(x)}<span class="lb">${l && l.out ? 'Tu as été retiré de cette ligue' : 'Invitation'}</span><b class="big">${esc(x.n)}</b><span class="dim">${plural(x.m.length, 'membre')} · code ${codeTxt(c)}</span>
+    <div class="lg-top">${top.slice(0, 6).map(q => `<span>${badge((q.r || [])[0] || 0, 'b-sm')}<i>${esc(q.n)}</i></span>`).join('')}${top.length > 6 ? `<span class="more">+${top.length - 6}</span>` : ''}</div>
+    <button class="btn wide" data-act="lgJoin" data-lg="${c}">Rejoindre la ligue</button></div>
+    <p class="src">Tes amis de la ligue verront ton pseudo et tes rangs (comme avec ton code ami). Sur iPhone avec l’app installée, tape plutôt le code dedans : Suivi › Rangs › Tes ligues › Rejoindre.</p>${forget}`;
+}
+function lgMain(l) {
+  const R = ranks(), me = myId(), owner = l.o === me, add = D().friends.filter(f => !f.gone && !l.m.includes(f.id)).length;
+  let h = `<div class="card lg-hd">${lgIcon(l)}<div class="t"><span class="lb">Ligue · ${plural(l.m.length, 'membre')}</span><b>${ordinal(lgPos(l, R))} au général</b><span class="dim"><span class="nw">Code ${codeTxt(l.lg)}</span>${owner ? ' · <span class="nw">tu es l’admin</span>' : ''}</span></div>
+    <div class="b"><button class="icb f" data-act="lgShare" data-lg="${l.lg}" aria-label="Inviter dans la ligue">${ic('share')}</button><button class="icb f" data-act="lgMenu" data-lg="${l.lg}" aria-label="Options de la ligue">${ic('dots')}</button></div></div>`;
+  if (add) h += `<button class="pl-link lg-add" data-act="lgAddF" data-lg="${l.lg}">${ic('users')}<span>Ajouter ${add > 1 ? `tes ${add} amis` : 'ton ami'} pas encore dans la ligue</span>${ic('right')}</button>`;
+  h += catChips() + `<div class="card ami-l" id="lgl">${boardRows(R, l)}</div>`;
+  if (l.m.length < 2) h += `<p class="ami-none">Tu es seul pour l’instant : invite tes potes avec le bouton partager ou le code ${codeTxt(l.lg)}.</p>`;
+  h += `<p class="src ami-st">${stTxt()}</p>`;
+  J.after(() => refresh(false));
+  return h;
+}
+function checkList(L, id) {
+  return `<div class="card lg-fl" id="${id}">${L.length > 1 ? `<label class="lg-f all"><input type="checkbox" checked data-in="lgAll"><span><b>Tous tes amis</b><small>${plural(L.length, 'ami')}</small></span></label>` : ''}
+    ${L.map(f => `<label class="lg-f"><input type="checkbox" checked value="${f.id}">${badge((f.r || [])[0] || 0, 'b-sm')}<span><b>${esc(f.n)}</b><small>${TN[tierOf((f.r || [])[0] || 0)]}</small></span></label>`).join('')}</div>`;
+}
+const checked = id => [...document.querySelectorAll(`#${id} input[value]:checked`)].map(i => i.value);
+function lgNewSheet() {
+  const F = D().friends.filter(f => !f.gone);
+  J.openSheet(`<div class="sh"><b class="h2">Nouvelle ligue</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <label class="field-l" for="lgn">Nom de la ligue <small>(2 à 30 caractères)</small></label>
+    <input class="inp" id="lgn" type="text" maxlength="30" placeholder="ex. Basic-Fit Châtelet" autocomplete="off" enterkeyhint="done">
+    ${F.length ? `<p class="lb grp">Membres</p>${checkList(F, 'lgfl')}` : '<p class="tx" style="margin-top:12px">Tu n’as pas encore d’amis : tu pourras inviter tout le monde avec le lien de la ligue.</p>'}
+    <button class="btn wide" data-act="lgCreate" id="lgc" style="margin-top:16px">Créer la ligue</button>`, 'top');
+  const i = $('#lgn'); if (i) i.focus();
+}
+function lgAddSheet(l) {
+  const F = D().friends.filter(f => !f.gone && !l.m.includes(f.id));
+  J.openSheet(`<div class="sh"><b class="h2">Ajouter des amis</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <p class="tx">${esc(l.n)}</p>
+    ${F.length ? checkList(F, 'lgal') + `<button class="btn wide" data-act="lgAddOk" data-lg="${l.lg}" id="lgao" style="margin-top:16px">Ajouter à la ligue</button>` : '<p class="tx">Tous tes amis sont déjà dans la ligue.</p>'}
+    <button class="ghost wide" data-act="lgShare" data-lg="${l.lg}" style="margin-top:10px">${ic('share')}Inviter avec le lien</button>`, 'top');
+}
+function memSheet(l, q) {
+  const me = myId(), fr = D().friends.some(f => f.id === q.id), owner = l.o === me;
+  profSheet(q, `${q.id === l.o ? '<p class="src">Admin de la ligue</p>' : ''}
+    ${fr ? '<p class="src">Dans tes amis ✓</p>' : `<button class="btn wide" data-act="lgFriend" data-id="${q.id}" style="margin-top:14px">Ajouter à mes amis</button>`}
+    ${owner && q.id !== me ? `<button class="ghost red wide" data-act="lgKick" data-lg="${l.lg}" data-id="${q.id}" style="margin-top:10px">Retirer de la ligue</button>` : ''}`);
+}
+async function lgAct(a, extra, btn, busyTxt) {
+  const L = D().league;
+  if (!L || L.lost) { J.toast('Crée d’abord ton code ami'); return null; }
+  const t0 = btn && btn.textContent;
+  if (btn) { if (btn.disabled) return null; btn.disabled = true; if (busyTxt) btn.textContent = busyTxt; }
+  try {
+    const j = await post({ a, id: L.id, tk: L.tk, ...extra });
+    if (!j || !j.ok) throw new Error((j && j.error) || '');
+    return j;
+  } catch (e) {
+    if (e.message === 'absent' || e.message === 'refuse') { L.lost = true; J.save(true); }
+    J.toast(errTxt(e.message)); return null;
+  } finally { if (btn && btn.isConnected) { btn.disabled = false; if (busyTxt) btn.textContent = t0; } }
+}
+async function lgLoad(c) {
+  try { const j = await call(API + '?a=lget&lg=' + c); if (j && j.ok && j.l[0]) lgStore(j.l[0]); } catch (e) { /* hors ligne */ }
 }
 function stTxt() {
   if (st.busy) return 'Mise à jour des rangs de tes amis…';
@@ -318,6 +438,7 @@ function stTxt() {
   return '';
 }
 function redrawBoard() {
+  if (J.route[0] === 'ligue') { if (!document.querySelector('#sheets .sheet')) J.render(); return; }
   if (J.route[0] !== 'rang') return;
   const l = $('#amil'), s = $('#amist');
   if (l) l.innerHTML = boardRows(ranks());
@@ -333,14 +454,22 @@ async function call(url, opt = {}) {
 const post = b => call(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(b) });
 const getIds = ids => call(API + '?a=get&ids=' + ids.join(','));
 async function refresh(force) {
-  const F = D().friends; if (!F.length || st.busy) return;
+  const F = D().friends, LG = D().leagues.filter(l => !l.gone).slice(0, LG_MAX);
+  if ((!F.length && !LG.length) || st.busy) return;
   if (!force && Date.now() - st.at < 60000) return;
   st.busy = true; redrawBoard();
   try {
-    const j = await getIds(F.map(f => f.id));
-    if (!j || !j.ok) throw new Error((j && j.error) || 'serveur');
-    const by = Object.fromEntries(j.p.map(x => [x.id, x]));
-    for (const f of D().friends) { const x = by[f.id]; if (x) Object.assign(f, { n: x.n, r: x.r, h: x.h, x: x.x || '', t: x.t, gone: false }); else f.gone = true; }
+    const [j, k] = await Promise.all([F.length ? getIds(F.map(f => f.id)) : null, LG.length ? call(API + '?a=lget&lg=' + LG.map(l => l.lg).join(',')) : null]);
+    if (j) {
+      if (!j.ok) throw new Error(j.error || 'serveur');
+      const by = Object.fromEntries(j.p.map(x => [x.id, x]));
+      for (const f of D().friends) { const x = by[f.id]; if (x) Object.assign(f, { n: x.n, r: x.r, h: x.h, x: x.x || '', t: x.t, gone: false }); else f.gone = true; }
+    }
+    if (k) {
+      if (!k.ok) throw new Error(k.error || 'serveur');
+      const by = Object.fromEntries(k.l.map(x => [x.lg, x]));
+      for (const l of LG) { if (by[l.lg]) lgStore(by[l.lg]); else l.gone = true; }
+    }
     st.at = Date.now(); st.err = ''; J.save(true);
   } catch (e) { st.err = navigator.onLine === false ? 'offline' : 'err'; }
   finally { st.busy = false; redrawBoard(); }
@@ -415,6 +544,9 @@ function howSheet() {
     <p class="src">Les seuils de force s’ajustent à ton poids de corps et au sexe indiqué dans ton profil. Le 1RM est estimé (Epley, séries jusqu’à 12 reps) ; tes records notés à la main dans Suivi › Exercices comptent aussi. Les rangs se calculent sur ton téléphone ; seul ce qui sert au classement est envoyé si tu crées un code ami.</p>`);
 }
 function friendSheet(f) {
+  profSheet(f, `<button class="ghost red wide" data-act="amiDel" data-id="${f.id}" style="margin-top:14px">Retirer de mes amis</button>`);
+}
+function profSheet(f, foot) {
   const r = f.r || [0, 0, 0, 0, 0], h = f.h || [];
   J.openSheet(`<div class="sh"><b class="h2">${esc(f.n)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     ${f.gone ? '<p class="tx">Ce profil n’existe plus (supprimé ou inactif depuis plus d’un an).</p>' : `<div class="rk-sh">${badge(r[0], 'b-lg')}<div><span class="lb">Rang général</span><b class="big">${TN[tierOf(r[0])]}</b></div></div>
@@ -423,7 +555,7 @@ function friendSheet(f) {
       return X.length ? `<p class="lb grp">Ses exercices</p><div class="card rk-dl">${X.map(([id, x]) => { const e = D().exercises.find(q => q.id === id), me = mine[id];
         return `<button class="rk-d" data-act="amiExGo" data-id="${id}">${badge(x.sc)}<div class="t"><b>${esc(e ? e.name : id)}</b><span>${esc(xTxt(id, x.v))}</span><small>${me ? `Toi : ${esc(me.vtxt)} · ${TN[tierOf(me.sc)]}` : 'Toi : pas encore fait'}</small></div><span class="tn">${TN[tierOf(x.sc)]}</span></button>`; }).join('')}</div>` : ''; })()}
     <p class="src">Code ${codeTxt(f.id)}${f.t ? ` · rangs mis à jour ${esc(J.ago(f.t))}` : ''}</p>`}
-    <button class="ghost red wide" data-act="amiDel" data-id="${f.id}" style="margin-top:14px">Retirer de mes amis</button>`);
+    ${foot}`);
 }
 function joinSheet() {
   const L = D().league;
@@ -434,7 +566,7 @@ function joinSheet() {
     <button class="btn wide" data-act="amiCreate" id="amic">Créer mon code</button>`, 'top');
   const i = $('#amin'); if (i) { i.focus(); i.addEventListener('keydown', ev => { if (ev.key === 'Enter') J.A.amiCreate(); }); }
 }
-const errTxt = e => ({ pseudo: 'Pseudo invalide (2 à 20 caractères)', occupe: 'Serveur occupé : réessaie dans quelques minutes', plein: 'Classement complet pour l’instant, désolé', refuse: 'Code refusé', absent: 'Profil introuvable' }[e] || 'Pas de connexion : réessaie plus tard');
+const errTxt = e => ({ pseudo: 'Pseudo invalide (2 à 20 caractères)', occupe: 'Serveur occupé : réessaie dans quelques minutes', plein: 'Classement complet pour l’instant, désolé', refuse: 'Code refusé', absent: 'Profil introuvable', nom: 'Nom de ligue : 2 à 30 caractères', ligue: 'Ligue introuvable', pleine: 'Ligue pleine (50 membres max)', membre: 'Tu ne fais plus partie de cette ligue' }[e] || 'Pas de connexion : réessaie plus tard');
 async function addFriend(code) {
   const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!CODE_RE.test(c)) { J.toast('Code invalide : 8 lettres et chiffres (ex. ABCD-EFGH)'); return false; }
@@ -464,12 +596,13 @@ Object.assign(J.A, {
   amiExPick: () => {
     const R = ranks(), cnt = {};
     for (const it of R.ex) if (STDS[it.id]) cnt[it.id] = (cnt[it.id] || 0) + 1;
-    for (const f of D().friends) if (!f.gone) for (const id of Object.keys(xDec(f.x))) cnt[id] = (cnt[id] || 0) + 1;
+    const lg = J.route[0] === 'ligue' ? lgBy(normCode(J.route[1])) : null;
+    for (const f of people(lg).list) for (const id of Object.keys(xDec(f.x))) cnt[id] = (cnt[id] || 0) + 1;
     const L = Object.entries(cnt).map(([id, n]) => ({ id, n, e: D().exercises.find(e => e.id === id) })).filter(x => x.e).sort((a, b) => b.n - a.n || a.e.name.localeCompare(b.e.name, 'fr'));
     J.openSheet(`<div class="sh"><b class="h2">Comparer un exercice</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
       ${L.length ? `<div class="card rk-dl">${L.map(x => { const me = R.by[x.id]; return `<button class="rk-d" data-act="amiExSet" data-id="${x.id}">${badge(me ? me.sc : 0)}<div class="t"><b>${esc(x.e.name)}</b><span>${plural(x.n, 'personne')}${me ? ' · toi : ' + esc(me.vtxt) : ''}</span></div>${ic('right')}</button>`; }).join('')}</div>` : '<p class="tx">Aucun record pour l’instant.</p>'}`);
   },
-  amiExSet: el => { cat = 'x:' + el.dataset.id; J.closeSheet(); if (J.route[0] === 'rang') J.render(); else J.go('rang'); },
+  amiExSet: el => { cat = 'x:' + el.dataset.id; J.closeSheet(); if (J.route[0] === 'rang' || J.route[0] === 'ligue') J.render(); else J.go('rang'); },
   amiExGo: el => { cat = 'x:' + el.dataset.id; J.closeSheet(); if (J.route[0] === 'rang') J.render(); else J.go('rang'); },
   rkAct: () => { J.closeSheet(); J.go('dep/' + J.nutr.dkey(Date.now())); setTimeout(() => J.A.actAdd && J.A.actAdd({ dataset: {} }), 60); },
   amiCat: el => { cat = el.dataset.k; J.render(); },
@@ -486,6 +619,9 @@ Object.assign(J.A, {
       D().league = { id: j.id, tk: j.tk, n: Array.from(n).slice(0, 20).join(''), at: j.t || Date.now(), sent: '' };
       J.save(true); J.closeSheet(); J.render(); schedulePush(300);
       J.toast(`Ton code : ${codeTxt(j.id)}`);
+      /* ancien code perdu : on rejoint ses ligues avec le nouveau */
+      for (const l of D().leagues.filter(x => !x.gone)) post({ a: 'ljoin', id: j.id, tk: j.tk, lg: l.lg }).then(k => { if (k && k.ok) { lgStore(k.l); J.save(true); } }).catch(() => {});
+      if (pendingLg) { const c = pendingLg; pendingLg = ''; setTimeout(() => (c === 'new' ? lgNewSheet() : J.A.lgJoin({ dataset: { lg: c } })), 350); }
     } catch (e) { J.toast(errTxt(e.message)); if (b) { b.disabled = false; b.textContent = 'Créer mon code'; } }
   },
   amiName: async () => {
@@ -525,13 +661,107 @@ Object.assign(J.A, {
   amiRefresh: () => refresh(true),
   amiLeave: async () => {
     const L = D().league; if (!L) return;
-    if (!await J.ask('Supprimer ton profil en ligne ?', `Ton code ${codeTxt(L.id)} ne marchera plus et tu disparaîtras du classement de tes amis. Tes rangs restent sur ton téléphone.`, 'Supprimer', true)) return;
+    if (!await J.ask('Supprimer ton profil en ligne ?', `Ton code ${codeTxt(L.id)} ne marchera plus et tu disparaîtras du classement de tes amis${D().leagues.length ? ' et de tes ligues' : ''}. Tes rangs restent sur ton téléphone.`, 'Supprimer', true)) return;
+    await Promise.allSettled(D().leagues.filter(l => !l.gone && !l.out).map(l => post({ a: 'lleave', id: L.id, tk: L.tk, lg: l.lg })));
+    D().leagues = [];
     try { const j = await post({ a: 'del', id: L.id, tk: L.tk }); if (!j || !j.ok) throw new Error((j && j.error) || ''); }
     catch (e) { if (e.message !== 'absent' && e.message !== 'refuse') { J.toast(errTxt(e.message)); return; } }
     D().league = null; J.save(true); J.render(); J.toast('Profil en ligne supprimé');
   },
-  amiLink: async el => { if (await addFriend(el.dataset.id)) J.go('rang'); }
+  amiLink: async el => { if (await addFriend(el.dataset.id)) J.go('rang'); },
+
+  /* ligues */
+  lgNew: () => {
+    const L = D().league;
+    if (!L || L.lost) { pendingLg = 'new'; joinSheet(); return; }
+    if (D().leagues.length >= LG_MAX) { J.toast(`Maximum ${LG_MAX} ligues`); return; }
+    lgNewSheet();
+  },
+  lgCreate: async () => {
+    const i = $('#lgn'), b = $('#lgc'); if (!i) return;
+    const n = i.value.replace(/\s+/g, ' ').trim();
+    if (Array.from(n).length < 2) { J.toast('Nom de ligue : 2 caractères minimum'); i.focus(); return; }
+    const j = await lgAct('lnew', { n, m: checked('lgfl') }, b, 'Création…');
+    if (!j) return;
+    const l = lgStore(j.l); J.save(true);
+    await lgLoad(l.lg); J.save(true);
+    J.closeSheet(); cat = 'g'; J.go('ligue/' + l.lg);
+    J.toast(`Ligue « ${l.n} » créée 🏆`);
+  },
+  lgAddF: el => { const l = lgBy(el.dataset.lg); if (l) lgAddSheet(l); },
+  lgAddOk: async el => {
+    const ids = checked('lgal'); if (!ids.length) { J.toast('Coche au moins un ami'); return; }
+    const j = await lgAct('ladd', { lg: el.dataset.lg, m: ids }, el, 'Ajout…');
+    if (!j) return;
+    const before = (lgBy(el.dataset.lg) || { m: [] }).m.length, l = lgStore(j.l);
+    await lgLoad(l.lg); J.save(true); J.closeSheet(); J.render();
+    const n = l.m.length - before; J.toast(n > 0 ? `${plural(n, 'ami')} ajouté${n > 1 ? 's' : ''} 💪` : 'Déjà dans la ligue');
+  },
+  lgShare: async el => {
+    const l = lgBy(el.dataset.lg) || (lgv.p && lgv.p.lg === el.dataset.lg ? lgv.p : null); if (!l) return;
+    const text = `Rejoins ma ligue « ${l.n} » sur J2shape 🏆 Code : ${codeTxt(l.lg)} (Suivi › Rangs › Tes ligues › Rejoindre)`;
+    if (navigator.share) { try { await navigator.share({ title: 'J2shape', text, url: SITE + '#/ligue/' + l.lg }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(SITE + '#/ligue/' + l.lg); J.toast('Lien de la ligue copié'); } catch (e) { J.toast('Code de la ligue : ' + codeTxt(l.lg)); }
+  },
+  lgJoinCode: async () => {
+    const v = await J.promptText('Rejoindre une ligue', '', { ph: 'Code de la ligue (ex. ABCD-EFGH)', ok: 'Voir' });
+    if (v == null || !v.trim()) return;
+    const c = normCode(v);
+    if (!CODE_RE.test(c)) { J.toast('Code invalide : 8 lettres et chiffres'); return; }
+    J.go('ligue/' + c);
+  },
+  lgJoin: async el => {
+    const c = el.dataset.lg, L = D().league;
+    if (!L || L.lost) { pendingLg = c; joinSheet(); return; }
+    if (!lgBy(c) && D().leagues.length >= LG_MAX) { J.toast(`Maximum ${LG_MAX} ligues`); return; }
+    const j = await lgAct('ljoin', { lg: c }, el.tagName === 'BUTTON' ? el : null, 'Connexion…');
+    if (!j) return;
+    const l = lgStore(j.l); await lgLoad(c); J.save(true); cat = 'g';
+    if (J.route[0] === 'ligue') J.render(); else J.go('ligue/' + c);
+    J.toast(`Bienvenue dans « ${l.n} » 🏆`);
+  },
+  lgMenu: el => {
+    const l = lgBy(el.dataset.lg); if (!l) return;
+    const owner = l.o === myId();
+    J.openSheet(`<div class="sh"><b class="h2">${esc(l.n)}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+      <div class="stack">
+        <button class="ghost wide" data-act="lgShare" data-lg="${l.lg}">${ic('share')}Inviter avec le lien</button>
+        <button class="ghost wide" data-act="lgAddF" data-lg="${l.lg}">${ic('users')}Ajouter des amis</button>
+        ${owner ? `<button class="ghost wide" data-act="lgRen" data-lg="${l.lg}">${ic('edit')}Renommer la ligue</button>` : ''}
+        <button class="ghost wide red" data-act="lgLeave" data-lg="${l.lg}">Quitter la ligue</button>
+      </div>
+      <p class="src">${owner ? 'Tu es l’admin : tu peux renommer la ligue et retirer un membre (touche son nom). ' : ''}Si tu pars, la ligue continue sans toi ; elle disparaît quand le dernier membre la quitte.</p>`);
+  },
+  lgRen: async el => {
+    const l = lgBy(el.dataset.lg); if (!l) return;
+    const v = await J.promptText('Nom de la ligue', l.n, { ph: '2 à 30 caractères', ok: 'Renommer' });
+    if (v == null) return;
+    const n = v.replace(/\s+/g, ' ').trim();
+    if (Array.from(n).length < 2) { J.toast('Nom de ligue : 2 caractères minimum'); return; }
+    const j = await lgAct('lren', { lg: l.lg, n });
+    if (j) { lgStore(j.l); J.save(true); J.render(); J.toast('Ligue renommée'); }
+  },
+  lgLeave: async el => {
+    const l = lgBy(el.dataset.lg); if (!l) return;
+    if (!await J.ask(`Quitter « ${l.n} » ?`, 'Tu disparais du classement de la ligue. Tu pourras revenir avec son code.', 'Quitter', true)) return;
+    const L = D().league;
+    if (L && !L.lost) {
+      try { const j = await post({ a: 'lleave', id: L.id, tk: L.tk, lg: l.lg }); if (!j || (!j.ok && !['membre', 'ligue'].includes(j.error))) throw new Error((j && j.error) || ''); }
+      catch (e) { J.toast(errTxt(e.message)); return; }
+    }
+    D().leagues = D().leagues.filter(x => x.lg !== l.lg); J.save(true); J.closeSheet(); J.go('rang'); J.toast('Ligue quittée');
+  },
+  lgForget: el => { D().leagues = D().leagues.filter(x => x.lg !== el.dataset.lg); J.save(true); J.go('rang'); },
+  lgMem: el => { const l = lgBy(el.dataset.lg), q = l && (l.p || []).find(x => x.id === el.dataset.id); if (q) memSheet(l, q); },
+  lgKick: async el => {
+    const l = lgBy(el.dataset.lg), q = l && (l.p || []).find(x => x.id === el.dataset.id); if (!q) return;
+    if (!await J.ask(`Retirer ${q.n} de la ligue ?`, 'Il pourra revenir avec le code de la ligue.', 'Retirer', true)) return;
+    const j = await lgAct('lkick', { lg: l.lg, m: q.id });
+    if (j) { lgStore(j.l); l.p = (l.p || []).filter(x => x.id !== q.id); J.save(true); J.render(); J.toast(`${q.n} retiré de la ligue`); }
+  },
+  lgFriend: async el => { if (await addFriend(el.dataset.id)) { J.closeSheet(); J.render(); } }
 });
+J.on('input', (k, t) => { if (k === 'lgAll') t.closest('.lg-fl').querySelectorAll('input[value]').forEach(i => { i.checked = t.checked; }); });
 
 /* ---------- lien d'invitation #/ami/CODE ---------- */
 const inv8 = { id: '', p: null, err: '' };
@@ -603,7 +833,7 @@ J.on('settings', () => {
   const L = D().league;
   if (!L) return '';
   return `<div class="sec"><span class="lb ink">Classement entre amis</span></div>
-  <div class="card" style="padding:0"><button class="srow2" data-act="nav" data-to="rang"><div class="t"><b>Code ami ${codeTxt(L.id)}</b><span>${esc(L.n)} · ${plural(D().friends.length, 'ami')}</span></div>${ic('right')}</button>
+  <div class="card" style="padding:0"><button class="srow2" data-act="nav" data-to="rang"><div class="t"><b>Code ami ${codeTxt(L.id)}</b><span>${esc(L.n)} · ${plural(D().friends.length, 'ami')}${D().leagues.length ? ' · ' + plural(D().leagues.length, 'ligue') : ''}</span></div>${ic('right')}</button>
   <button class="srow2" data-act="amiLeave" style="color:var(--red)"><div class="t"><b>Supprimer mon profil en ligne</b><span>Tu disparais du classement de tes amis</span></div></button></div>`;
 });
 
@@ -621,5 +851,7 @@ J.on('exBadge', id => { const it = ranks().by[id]; return it ? badge(it.sc, 'b-x
 
 J.VIEWS.rang = vRang;
 J.VIEWS.ami = vAmi;
-J.ranks = { ranks, badge, TN, tierOf, scArr, hlArr, xEnc, xDec, push: schedulePush, refresh, pw, inv, stdOf, ptsOf, nextTxt };
+J.VIEWS.ligue = vLigue;
+J.ranks = { ranks, badge, TN, tierOf, scArr, hlArr, xEnc, xDec, push: schedulePush, refresh, pw, inv, stdOf, ptsOf, nextTxt,
+  net: { API, SITE, call, post, codeTxt, CODE_RE, normCode, errTxt } };
 })();
