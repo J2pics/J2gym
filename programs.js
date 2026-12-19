@@ -318,6 +318,8 @@ function page(d, p, o = {}) {
   } else {
     const had = (src.tpl && PR().find(x => x.tpl === src.tpl)) || (src.sh && PR().find(x => x.sh === src.sh));
     if (o.own) h += `<button class="btn wide pg-use" data-act="nav" data-to="prog/${o.own.id}">Voir mon programme</button>`;
+    /* déjà dans tes programmes : on y va (avant : « Commencer » créait un 2e programme et des routines en double) */
+    else if (had && !src.replace) h += `<button class="btn wide pg-use" ${had.on ? `data-act="nav" data-to="prog/${had.id}">Voir mon programme` : `data-act="pgOn" data-id="${had.id}">Reprendre ce programme`}</button><p class="src pg-had">Tu l’as déjà dans tes programmes.</p>`;
     else {
       h += `<button class="btn wide pg-use" data-act="pgUse">${src.replace ? 'Enregistrer les changements' : 'Commencer ce programme'}</button>`;
       if (had) h += `<button class="lk pg-had" data-act="nav" data-to="prog/${had.id}">Tu l’as déjà dans tes programmes : le voir</button>`;
@@ -524,7 +526,7 @@ Object.assign(J.A, {
   pgPlan: el => { const p = byId(el); if (p) planSheet(clean(p), false); },
   pgShare: el => { const p = byId(el); if (p && J.share) J.share.progSheet(clean(p)); },
   pgRen: async el => { const p = byId(el); if (!p) return; const v = await J.promptText('Nom du programme', p.name); if (v != null && v.trim()) { p.name = clip(v, 40); J.save(true); J.render(); } },
-  pgOn: el => { const p = byId(el); if (!p) return; solo(p); if (stats(p).over) p.start = Date.now(); J.save(true); planNext = p.id; J.render(); },
+  pgOn: el => { const p = byId(el); if (!p) return; solo(p); if (stats(p).over) p.start = Date.now(); J.save(true); planNext = p.id; if (J.route[0] === 'prog' && J.route[1] === p.id) J.render(); else J.go('prog/' + p.id); },
   pgOff: async el => {
     const p = byId(el); if (!p) return;
     if (!await J.ask('Mettre en pause ?', 'Ses séances sont retirées de ton planning. Tu peux le reprendre quand tu veux.', 'Mettre en pause')) return;

@@ -114,10 +114,10 @@ function remember(food, g, q) {
   R.unshift({ key, unit: un(food), name: food.name, brand: food.brand || '', src: food.src, code: food.code || '', per: food.per, portion: food.portion || null, qty: food.qty || '', lastG: g, lastN: q ? q.n : null, lastU: q ? q.u.s : null });
   if (R.length > 40) R.length = 40;
 }
-function addFood(k, food, g, meal, q) {
+function addFood(k, food, g, meal, q, o = {}) {
   const e = { id: uid(), unit: un(food), name: food.name, brand: food.brand || '', g, meal, src: food.src, code: food.code || '', per: food.per, portion: food.portion || null, qty: food.qty || '', ...scaled(food.per, g) };
   if (q) { e.n = q.n; e.u = { s: q.u.s, p: q.u.p, g: q.u.g }; }
-  (D().food[k] = D().food[k] || []).push(e); remember(food, g, q); J.save(true); return e;
+  (D().food[k] = D().food[k] || []).push(e); if (!o.noRecent) remember(food, g, q); J.save(true); return e;
 }
 function removeEntry(k, id) { const L = dayFood(k).filter(x => x.id !== id); if (L.length) D().food[k] = L; else delete D().food[k]; J.save(true); J.render(); }
 function weekAvg() {
@@ -214,6 +214,8 @@ const PORTIONS = [
   [/^beurre a/, [['noisette', 'noisettes', 5], ['portion individuelle', 'portions individuelles', 10]]],
   [/^huile/, [['c. à soupe', 'c. à soupe', 13], ['c. à café', 'c. à café', 4]]],
   [/^(mayonnaise|ketchup|moutarde|vinaigrette)/, [['c. à soupe', 'c. à soupe', 15]]],
+  [/^(creme (\d|ou specialite a base de creme legere)|specialite a base de creme legere)/, [['c. à soupe', 'c. à soupe', 15]]],
+  [/^sauce (vinaigrette|crudites|salade|kebab|burger|algerienne|samourai|barbecue|bearnaise|caesar|au poivre|pesto|soja|hollandaise|cocktail|tartare|aioli|curry|andalouse|moutarde)/, [['c. à soupe', 'c. à soupe', 15]]],
   [/^sucre/, [['morceau', 'morceaux', 6], ['c. à café', 'c. à café', 5]]],
   [/^miel/, [['c. à café', 'c. à café', 7], ['c. à soupe', 'c. à soupe', 20]]],
   [/^confiture/, [['c. à café', 'c. à café', 8], ['c. à soupe', 'c. à soupe', 20]]],
@@ -317,7 +319,11 @@ const STOP = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'au', 'aux', 'et', '
 /* mots du quotidien → noms Ciqual */
 const SYN = [[/\b(coca|pepsi)( cola)?\b/g, 'cola'], [/\bnutella\b/g, 'pate a tartiner'], [/\b(spaghettis?|coquillettes?|tagliatelles?|pennes?|fusillis?|macaronis?|nouilles?)\b/g, 'pates'],
   [/\bjambon blanc\b/g, 'jambon cuit'], [/\b(blancs? de poulet|escalopes? de poulet)\b/g, 'poulet filet'], [/\bice tea\b/g, 'boisson the'], [/\bred ?bull\b/g, 'boisson energisante'],
-  [/\bdanette\b/g, 'creme dessert'], [/\b(kiri|vache qui rit)\b/g, 'fromage fondu portion'], [/\bpetits? suisses?\b/g, 'petit suisse'], [/\bpdt\b/g, 'pomme de terre']];
+  [/\bdanette\b/g, 'creme dessert'], [/\b(kiri|vache qui rit)\b/g, 'fromage fondu portion'], [/\bpetits? suisses?\b/g, 'petit suisse'], [/\bpdt\b/g, 'pomme de terre'],
+  /* matières grasses et sauces (v26) : les noms Ciqual ne disent pas « crème fraîche », « crème liquide », « gruyère râpé »… */
+  [/\bcremes? fraiches? (legere|allegee)s?\b/g, 'creme legere epaisse'], [/\bcremes? (fraiches?|epaisses?)( epaisses?)?\b/g, 'creme 30% epaisse'], [/\bcremes? entieres?\b/g, 'creme 30%'],
+  [/\bcremes? (liquides?|fluides?|a cuisiner|de cuisine|cuisine)\b/g, 'creme fluide'], [/\b(gruyere|emmental|emmenthal|comte|mozzarella|parmesan|cheddar)s? rapes?\b/g, '$1'],
+  [/\bsauces? blanches?\b/g, 'sauce kebab'], [/\bhuiles? (de friture|de cuisson|de table|vegetales?)\b/g, 'huile vegetale'], [/\bmayo\b/g, 'mayonnaise']];
 const synq = q => SYN.reduce((a, [re, r]) => a.replace(re, r), norm(q));
 const toksOf = q => synq(q).split(/[\s,'’()]+/).filter(t => (t.length > 1 || /\d/.test(t)) && !STOP.has(t));
 function matchScore(n, toks) {
@@ -332,7 +338,7 @@ function matchScore(n, toks) {
   return sc;
 }
 /* aliments les plus courants : en tête des résultats */
-const POP = /^(poulet, filet sans peau grille|riz blanc, cuit|pates seches, standard, cuites|banane, chair sans peau, crue|pomme, chair et peau, crue|poire, chair et peau, crue|lait demi-ecreme \(aliment moyen\)|oeuf cru|oeuf dur|pain blanc \(|pain \(aliment moyen\)|jambon cuit, superieur$|boeuf, steak hache 5%|yaourt ou lait fermente, nature$|fromage blanc, nature, 0% mg$|beurre a 80% mg minimum, doux$|huile d.olive|flocons d.avoine$|pomme de terre, bouillie|saumon, cuit, sans precision|thon, au naturel|avocat|amande, avec peau|chocolat noir 50|emmental ou emmenthal$|cola, sucre$|jus d.orange, pur jus|cafe, non instantane, sans sucres|the infuse|compote de pomme, preemballee|pain de mie blanc, preemballe$|sucre blanc|miel|pate a tartiner chocolat|lentille, bouillie|carotte, crue|tomate ronde, crue|courgette, chair et peau, cuite|brocoli, cuit a la vapeur|haricot vert, cuit$|fraise, crue|kiwi|orange, chair|clementine|mangue, chair sans peau, sans noyau, crue$|muesli \(aliment moyen\)|cereales pour petit dejeuner \(aliment moyen\)|croissant, sans precision|biere "coeur de marche"|vin rouge)/;
+const POP = /^(creme 30% mg, epaisse|omelette nature|poulet, filet sans peau grille|riz blanc, cuit|pates seches, standard, cuites|banane, chair sans peau, crue|pomme, chair et peau, crue|poire, chair et peau, crue|lait demi-ecreme \(aliment moyen\)|oeuf cru|oeuf dur|pain blanc \(|pain \(aliment moyen\)|jambon cuit, superieur$|boeuf, steak hache 5%|yaourt ou lait fermente, nature$|fromage blanc, nature, 0% mg$|beurre a 80% mg minimum, doux$|huile d.olive|flocons d.avoine$|pomme de terre, bouillie|saumon, cuit, sans precision|thon, au naturel|avocat|amande, avec peau|chocolat noir 50|emmental ou emmenthal$|cola, sucre$|jus d.orange, pur jus|cafe, non instantane, sans sucres|the infuse|compote de pomme, preemballee|pain de mie blanc, preemballe$|sucre blanc|miel|pate a tartiner chocolat|lentille, bouillie|carotte, crue|tomate ronde, crue|courgette, chair et peau, cuite|brocoli, cuit a la vapeur|haricot vert, cuit$|fraise, crue|kiwi|orange, chair|clementine|mangue, chair sans peau, sans noyau, crue$|muesli \(aliment moyen\)|cereales pour petit dejeuner \(aliment moyen\)|croissant, sans precision|biere "coeur de marche"|vin rouge)/;
 const STARCH = /^(riz|pates|semoule|quinoa|boulgour|ble|lentille|pois chiche|haricots? (blanc|rouge))/;
 function searchCiq(q) {
   const toks = toksOf(q); if (!toks.length || !ciq) return [];

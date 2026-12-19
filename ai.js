@@ -33,6 +33,7 @@ const MSG = {
   net: 'Pas de connexion internet.',
   timeout: 'Google ne répond pas : réessaie dans un instant.',
   empty: 'L’IA n’a rien répondu : reformule ta demande.',
+  nomeal: 'Je ne vois pas de repas : reprends la photo de plus près, ou décris ce que tu manges.',
   cancel: 'Arrêté.'
 };
 const errText = e => e instanceof AIErr && MSG[e.code] ? MSG[e.code] : 'Erreur de l’IA : ' + (e && e.message || e);
@@ -418,7 +419,7 @@ function md(t) {
   }
   return out + (list ? '</ul>' : '');
 }
-const SUGG = ['Analyse ma semaine d’entraînement', 'Combien de protéines je dois manger ?', 'Que manger ce soir pour finir mes macros ?', 'Je stagne au développé couché, que faire ?', 'Propose-moi une séance jambes de 45 min', 'Ma sèche avance bien ?'];
+const SUGG = ['Analyse ma semaine d’entraînement', 'Combien de protéines je dois manger\u00a0?', 'Que manger ce soir pour finir mes macros\u00a0?', 'Je stagne au développé couché, que faire\u00a0?', 'Propose-moi une séance jambes de 45\u00a0min', 'Ma sèche avance bien\u00a0?'];
 const STOP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
 function waitTxt() {
   if (!live) return '';
@@ -494,46 +495,125 @@ async function send(text) {
   J.save(); if (J.route[0] === 'coach') J.render();
 }
 
-/* ---------- repas par IA ---------- */
+/* ---------- repas en photo (IA) ----------
+   v26 (« compter mieux les calories avec les photos, ajouter les matières grasses automatiquement ») : quantités mieux estimées
+   (repères de taille, cuisson, partie mangée), calories cachées ajoutées d'office sur des lignes à part (huile / beurre de cuisson,
+   vinaigrette, sauces, boissons) avec le réglage « Huile, beurre de cuisson » (Sans → Beaucoup), jusqu'à 3 photos, « C'est préparé :
+   à la maison / resto », valeurs pour 100 g (l'app fait les calculs), et « Préciser » : l'IA corrige son estimation (elle garde les
+   photos et sa réponse). */
+const NUM = { type: 'NUMBER' }, STR = { type: 'STRING' };
 const MEAL_SCHEMA = { type: 'OBJECT', properties: {
-  aliments: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-    nom: { type: 'STRING' }, grammes: { type: 'NUMBER' }, kcal: { type: 'NUMBER' }, proteines: { type: 'NUMBER' }, glucides: { type: 'NUMBER' }, lipides: { type: 'NUMBER' } },
-    required: ['nom', 'grammes', 'kcal', 'proteines', 'glucides', 'lipides'] } },
-  remarque: { type: 'STRING' } }, required: ['aliments'] };
-const MEAL_SYS = `Tu es diététicien. À partir d'une photo de repas et/ou d'une description, liste chaque aliment avec sa quantité en grammes (cuit si cuit) et ses valeurs nutritionnelles POUR CETTE QUANTITÉ : kcal, protéines, glucides, lipides en grammes.
-Appuie-toi sur des valeurs de référence type table Ciqual. Si une quantité est donnée, utilise-la ; sinon estime une portion réaliste d'après la photo (taille de l'assiette, des couverts). Compte l'huile et les sauces visibles.
-Noms en français, courts. Mets dans « remarque » une phrase sur la fiabilité de l'estimation si besoin. Réponds uniquement en JSON.`;
+  analyse: STR,
+  aliments: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nom: STR, portion: STR, grammes: NUM, cache: { type: 'BOOLEAN' }, raison: STR, kcal_100g: NUM, proteines_100g: NUM, glucides_100g: NUM, lipides_100g: NUM },
+    required: ['nom', 'grammes', 'cache', 'kcal_100g', 'proteines_100g', 'glucides_100g', 'lipides_100g'] } },
+  remarque: STR }, required: ['analyse', 'aliments'] };   /* l'API garde l'ordre des clés : « analyse » (le raisonnement) vient avant la liste */
+const MEAL_SYS = `Tu es diététicien. On te montre la photo d'un repas (parfois plusieurs photos du même repas) et/ou sa description. Estime ce que la personne mange, aliment par aliment, le plus justement possible : on sous-estime presque toujours, surtout le gras.
+1. Repère chaque aliment, sa cuisson (cru, vapeur, à l'eau, grillé, poêlé, sauté, frit, rôti, gratiné, en sauce) et le contexte (fait maison, restaurant, fast-food, plat préparé, emballage).
+2. Quantités en grammes telles que mangées (poids cuit si c'est cuit), pour une seule personne. Repères : assiette plate ≈ 26 cm, assiette creuse ≈ 22 cm, bol ≈ 15 cm, fourchette ≈ 19 cm, verre ≈ 20 à 25 cl, canette 33 cl. Compte les pièces (tranches, nuggets, boulettes…) et tiens compte de l'épaisseur, pas seulement de la surface. Seulement la partie mangée (sans os, peau des fruits, noyaux). Un poids écrit sur un emballage prime.
+3. Calories cachées : ajoute-les sur des lignes à part, avec cache = true et une raison courte (ex. « cuisson du poulet à la poêle ») :
+- huile ou beurre de cuisson pour tout ce qui est poêlé, sauté, au wok, à la plancha, rôti, doré ou brillant : environ 5 g par portion de viande, de poisson ou d'œufs, 8 à 10 g pour des légumes, pommes de terre, riz ou pâtes sautés ; à peu près le double au restaurant ;
+- beurre, huile ou crème ajoutés : pâtes, riz, purée, légumes au beurre, tartines, sandwichs (5 à 10 g de beurre, 15 à 20 g de mayonnaise) ;
+- assaisonnements et sauces : salade assaisonnée (15 à 20 g de vinaigrette), sauce du plat, ketchup, mayonnaise, fromage râpé, croûtons ;
+- boissons et sucre ajouté, si on les voit ou si on te les dit.
+Rien à ajouter pour ce qui est cru, cuit à la vapeur, à l'eau ou au micro-ondes, ni pour les aliments frits ou panés, plats préparés, pizzas, burgers, viennoiseries : prends la valeur de l'aliment tel quel, qui contient déjà son gras.
+4. Valeurs pour 100 g de l'aliment tel que mangé, d'après la table Ciqual de l'Anses : kcal, protéines, glucides, lipides. Pour un aliment qui a sa ligne de matière grasse à part, prends ses valeurs sans matière grasse ajoutée (pas de double compte).
+La description prime sur la photo (quantités, cuisson, « sans huile »). Grand plat ou plat partagé : une seule portion, et dis-le dans la remarque.
+analyse : 1 à 3 phrases sur ce que tu vois et comment tu estimes, avant la liste. nom : en français, court. portion : une mesure parlante (« 1 filet », « 1 c. à soupe », « 1 assiette creuse »). remarque : une phrase pour la personne sur ce qui reste incertain et ce qu'elle peut préciser, sinon vide.
+Réponds uniquement en JSON.`;
+/* matière grasse de cuisson (réglée par « Huile, beurre de cuisson ») : huile, beurre, margarine… ajoutés par l'IA */
+const FATRE = /^(huile|beurre(?! de cacahu)|margarine|graisse|saindoux|ghee|matiere grasse)/;
+const LVL = [[0, 'Sans'], [.5, 'Un peu'], [1, 'Normal'], [1.8, 'Beaucoup']];
+const FIXS = ['Cuit sans matière grasse', 'Portion plus petite', 'Portion plus grosse', 'Il y avait de la sauce', 'Je n’ai pas tout mangé'];
+const r1 = v => Math.round(v * 10) / 10;
+const clampN = (v, lo, hi) => { v = +v; return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0; };
 let ml = null;
 function openMealAI() {
   if (!ready()) return needAI();
-  ml = { part: null, preview: '', text: '', items: [], meal: N().mealNow(), note: '' };
+  ml = { ph: [], text: '', where: '', items: [], meal: N().mealNow(), note: '', lvl: 1, hist: [], fix: '' };
   mealInputSheet();
 }
+function phHtml() {
+  const P = ml.ph, n = P.length;
+  return `${n ? `<div class="mphs${n === 1 ? ' one' : ''}">${P.map((p, i) => `<div class="mph"><img src="${p.preview}" alt="Photo ${i + 1} du repas"><button class="icb" data-act="mPhDel" data-i="${i}" aria-label="Enlever la photo ${i + 1}">${ic('x')}</button></div>`).join('')}</div>` : ''}
+    ${n < 3 ? `<button class="ghost wide" data-act="mPhoto">${ic('camera')}${n ? 'Ajouter une autre photo' : 'Prendre une photo'}</button>` : ''}
+    <p class="mtip">${!n ? 'Astuce : de dessus, toute l’assiette, la fourchette à côté.' : n < 3 ? 'Une photo de côté ou de l’emballage aide l’IA à voir les quantités.' : 'C’est le maximum : 3 photos.'}</p>`;
+}
 function mealInputSheet() {
-  J.openSheet(`<div class="sh"><b class="h2">Repas par IA</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
-    <p class="tx">Prends ton assiette en photo et/ou décris-la. L’IA estime les quantités et les calories, tu corriges avant d’ajouter.</p>
-    ${ml.preview ? `<img class="aiprev" src="${ml.preview}" alt="Photo du repas">` : ''}
-    <button class="ghost wide" data-act="mPhoto">${ic('camera')}${ml.preview ? 'Changer la photo' : 'Prendre une photo'}</button>
-    <label class="field-l" for="mtxt">Description <small>(facultatif avec une photo)</small></label>
-    <textarea class="inp" id="mtxt" placeholder="ex. 200 g de riz, une escalope de poulet, une cuillère d’huile d’olive" data-in="mtxt">${esc(ml.text)}</textarea>
+  J.openSheet(`<div class="sh"><b class="h2">Repas en photo</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <p class="tx">Prends ton assiette en photo et/ou décris-la. L’IA estime les quantités et ajoute d’office l’huile, le beurre et les sauces qu’on ne voit pas. Tu corriges avant d’ajouter.</p>
+    <div id="mphw">${phHtml()}</div>
+    <label class="field-l">C’est préparé <small>(facultatif)</small></label>
+    <div class="seg segw" style="margin-top:0" role="group" aria-label="C’est préparé">${[['maison', 'À la maison'], ['resto', 'Resto, fast-food']].map(([k, l]) => `<button class="${ml.where === k ? 'on' : ''}" data-act="mWhere" data-v="${k}" aria-pressed="${ml.where === k}">${l}</button>`).join('')}</div>
+    <label class="field-l" for="mtxt">Précisions <small>(facultatif avec une photo)</small></label>
+    <textarea class="inp" id="mtxt" placeholder="ex. 200 g de riz, poulet à la poêle, sauce à part" data-in="mtxt">${esc(ml.text)}</textarea>
     <button class="btn wide" style="margin-top:12px" data-act="mGo">Estimer les calories</button>`, 'top');
 }
+/* réponse de l'IA → lignes { nom, portion, raison, g, g0, cache, fat, per (pour 100 g), on } (valeurs bornées, ancien format accepté) */
+function mealItems(r) {
+  const L = Array.isArray(r && r.aliments) ? r.aliments : [];
+  return L.filter(x => x && String(x.nom || '').trim() && +x.grammes > 0).slice(0, 30).map(x => {
+    const old = x.kcal_100g == null && x.kcal != null, k = old ? 100 / +x.grammes : 1;   /* ancien format : valeurs pour la quantité */
+    let p = clampN((old ? x.proteines : x.proteines_100g) * k, 0, 100), c = clampN((old ? x.glucides : x.glucides_100g) * k, 0, 100), f = clampN((old ? x.lipides : x.lipides_100g) * k, 0, 100);
+    const s = p + c + f; if (s > 100) { p *= 100 / s; c *= 100 / s; f *= 100 / s; }
+    let kcal = clampN((old ? x.kcal : x.kcal_100g) * k, 0, 900); if (!kcal && s > 0) kcal = Math.min(900, 4 * p + 4 * c + 9 * f);
+    const nom = String(x.nom).trim().slice(0, 60), cache = x.cache === true || x.cache === 'true', fat = cache && (FATRE.test(J.norm(nom)) || f >= 70);
+    const g = Math.round(clampN(x.grammes, 1, fat ? 50 : 1500));   /* garde-fou : une réponse absurde ne fait pas 27 000 kcal */
+    return { nom, portion: String(x.portion || '').trim().slice(0, 40), raison: String(x.raison || '').trim().slice(0, 70), g, g0: g, cache, fat,
+      per: { kcal: Math.round(kcal), p: r1(p), c: r1(c), f: r1(f) }, on: true };
+  });
+}
+async function estimate(parts, fix) {
+  const sig = loadingSheet(fix ? 'Je corrige l’estimation…' : ml.ph.length ? 'Je regarde ton assiette…' : 'Estimation des calories…');
+  try {
+    const r = await gemini({ system: MEAL_SYS, schema: MEAL_SCHEMA, history: fix ? ml.hist : [], parts, signal: sig, wait: ml.ph.length ? 60000 : 40000 });
+    if (!stillLoading() || !ml) return;
+    const items = mealItems(r);
+    if (!items.length) { errorSheet(new AIErr('nomeal'), fix ? 'mFixAgain' : 'mBack'); return; }
+    ml.hist = [...(fix ? ml.hist : []), { role: 'user', parts }, { role: 'model', parts: [{ text: JSON.stringify(r) }] }];
+    ml.items = items; ml.note = String(r.remarque || '').trim().slice(0, 300); ml.lvl = 1; ml.fix = '';
+    mealResultSheet();
+  } catch (e) { if (e.code !== 'cancel') errorSheet(e, fix ? 'mFixAgain' : 'mGo2'); }
+}
+const mKcal = x => x.per.kcal * x.g / 100;
+const mSub = x => { const k = `<span class="nw">${fk(Math.round(mKcal(x)))} kcal</span>`, t = x.cache ? x.raison : x.portion; return t ? esc(t) + ' · ' + k : k; };
+const mRow = (x, i) => `<div class="air ${x.on ? '' : 'off'}" id="mr${i}"><button class="ck2b" data-act="mTog" data-i="${i}" aria-label="Garder ${esc(x.nom)}" aria-pressed="${x.on}">${x.on ? ic('check') : ''}</button>
+  <div class="t"><b>${esc(x.nom)}</b><span id="mk${i}">${mSub(x)}</span></div>
+  <label class="gq"><input class="inp" id="mq${i}" type="text" inputmode="decimal" value="${fk(x.g)}" data-in="mg" data-i="${i}" autocomplete="off" aria-label="Grammes de ${esc(x.nom)}"><small>g</small></label></div>`;
+function mTot() {
+  const T = ml.items.filter(x => x.on && x.g > 0).reduce((a, x) => { const k = x.g / 100; return { kcal: a.kcal + x.per.kcal * k, p: a.p + x.per.p * k, c: a.c + x.per.c * k, f: a.f + x.per.f * k, h: a.h + (x.cache ? x.per.kcal * k : 0) }; }, { kcal: 0, p: 0, c: 0, f: 0, h: 0 });
+  return `Total : <b>${fk(Math.round(T.kcal))} kcal</b> · P ${fk(Math.round(T.p))} g · G ${fk(Math.round(T.c))} g · L ${fk(Math.round(T.f))} g${Math.round(T.h) >= 1 ? `<small>dont ${fk(Math.round(T.h))} kcal ajoutées automatiquement</small>` : ''}`;
+}
 function mealResultSheet() {
-  const kept = ml.items.filter(x => x.on), T = kept.reduce((a, x) => ({ kcal: a.kcal + x.kcal * x.g / x.g0, p: a.p + x.p * x.g / x.g0, c: a.c + x.c * x.g / x.g0, f: a.f + x.f * x.g / x.g0 }), { kcal: 0, p: 0, c: 0, f: 0 });
+  const I = ml.items.map((x, i) => [x, i]), vis = I.filter(([x]) => !x.cache), hid = I.filter(([x]) => x.cache), ph = ml.ph.length;
   J.openSheet(`<div class="sh"><b class="h2">Estimation</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
-    ${ml.preview ? `<img class="aiprev sm" src="${ml.preview}" alt="">` : ''}
-    <div class="airs">${ml.items.map((x, i) => `<div class="air ${x.on ? '' : 'off'}"><button class="ck2b" data-act="mTog" data-i="${i}" aria-label="Garder ${esc(x.nom)}">${x.on ? ic('check') : ''}</button>
-      <div class="t"><b>${esc(x.nom)}</b><span id="mk${i}">${fk(Math.round(x.kcal * x.g / x.g0))} kcal · P ${fk(Math.round(x.p * x.g / x.g0))} · G ${fk(Math.round(x.c * x.g / x.g0))} · L ${fk(Math.round(x.f * x.g / x.g0))}</span></div>
-      <label class="gq"><input class="inp" type="text" inputmode="decimal" value="${fk(x.g)}" data-in="mg" data-i="${i}" aria-label="Grammes de ${esc(x.nom)}"><small>g</small></label></div>`).join('')}</div>
-    <p class="aitot" id="mtot">Total : <b>${fk(Math.round(T.kcal))} kcal</b> · P ${fk(Math.round(T.p))} g · G ${fk(Math.round(T.c))} g · L ${fk(Math.round(T.f))} g</p>
+    ${ph ? `<img class="aiprev sm" src="${ml.ph[0].preview}" alt="">` : ''}
+    ${vis.length ? `<p class="lb grp">${ph ? 'Sur la photo' : 'Ton repas'}</p><div class="airs">${vis.map(([x, i]) => mRow(x, i)).join('')}</div>` : ''}
+    ${hid.length ? `<p class="lb grp mgh">Ajouté automatiquement<small>${ph ? 'ça ne se voit pas sur la photo' : 'souvent oublié'}</small></p><div class="airs">${hid.map(([x, i]) => mRow(x, i)).join('')}</div>` : ''}
+    ${hid.some(([x]) => x.fat) ? `<div class="mlv"><p class="lb grp">Huile, beurre de cuisson</p><div class="seg segw" role="group" aria-label="Huile, beurre de cuisson">${LVL.map(([v, l]) => `<button class="${v === ml.lvl ? 'on' : ''}" data-act="mLvl" data-v="${v}">${l}</button>`).join('')}</div></div>` : ''}
+    <p class="aitot" id="mtot">${mTot()}</p>
     ${ml.note ? `<p class="tx" style="font-size:12.5px">${esc(ml.note)}</p>` : ''}
     <label class="field-l">Repas</label>
     <div class="chips wrap">${N().MEALS.map(([k, l]) => `<button class="chip ${k === ml.meal ? 'on' : ''}" data-act="mMeal" data-m="${k}">${l}</button>`).join('')}</div>
-    <div class="btns2"><button class="ghost" data-act="mBack">Corriger</button><button class="btn plain" data-act="mAdd">Ajouter au journal</button></div>`, 'top');
+    <div class="btns2"><button class="ghost" data-act="mFix">${ic('edit')}Préciser</button><button class="btn plain" data-act="mAdd">Ajouter au journal</button></div>`, 'top');
 }
-function mealTotals() {
-  const kept = ml.items.filter(x => x.on), T = kept.reduce((a, x) => ({ kcal: a.kcal + x.kcal * x.g / x.g0, p: a.p + x.p * x.g / x.g0, c: a.c + x.c * x.g / x.g0, f: a.f + x.f * x.g / x.g0 }), { kcal: 0, p: 0, c: 0, f: 0 });
-  const el = $('#mtot'); if (el) el.innerHTML = `Total : <b>${fk(Math.round(T.kcal))} kcal</b> · P ${fk(Math.round(T.p))} g · G ${fk(Math.round(T.c))} g · L ${fk(Math.round(T.f))} g`;
+/* une ligne mise à jour sur place (la feuille ne se reconstruit pas : le clavier reste ouvert) */
+function mUpd(i, full) {
+  const x = ml && ml.items[i], row = $('#mr' + i); if (!x || !row) return;
+  row.classList.toggle('off', !x.on);
+  const b = row.querySelector('.ck2b'); b.innerHTML = x.on ? ic('check') : ''; b.setAttribute('aria-pressed', String(x.on));
+  $('#mk' + i).innerHTML = mSub(x);
+  if (full) $('#mq' + i).value = fk(x.g);
+  const t = $('#mtot'); if (t) t.innerHTML = mTot();
+}
+/* « Préciser » : les suggestions s'ajoutent au texte (et s'enlèvent si on les touche à nouveau) */
+const fixParts = () => String(ml.fix || '').split(',').map(x => x.trim()).filter(Boolean);
+const fixHas = s => fixParts().some(x => J.norm(x) === J.norm(s));
+function fixSheet() {
+  J.openSheet(`<div class="sh"><b class="h2">Préciser</b><button class="icb f" data-act="mFixBack" aria-label="Retour à l’estimation">${ic('x')}</button></div>
+    <p class="tx">Dis ce qui ne va pas : l’IA garde ${ml.ph.length ? 'ta photo' : 'ta description'} et corrige son estimation.</p>
+    <div class="chips wrap">${FIXS.map(s => `<button class="chip ${fixHas(s) ? 'on' : ''}" data-act="mFixS">${esc(s)}</button>`).join('')}</div>
+    <textarea class="inp" id="mfix" style="margin-top:12px" placeholder="ex. 2 œufs, pas 3 · le riz faisait 250 g" data-in="mfix">${esc(ml.fix)}</textarea>
+    <div class="btns2"><button class="ghost" data-act="mBack">${ml.ph.length ? 'Changer la photo' : 'Changer le texte'}</button><button class="btn plain" data-act="mFixGo">Corriger</button></div>`, 'top');
 }
 
 /* ---------- machine en photo ---------- */
@@ -596,7 +676,8 @@ J.on('pickerTools', multi => multi && offer() ? `<button class="ghost wide sm" s
 J.on('exTools', () => offer() ? `<button class="ghost" data-act="machEx">${ic('camera')}Machine (photo IA)</button>` : '');
 J.on('input', (k, t) => {
   if (k === 'mtxt' && ml) ml.text = t.value;
-  else if (k === 'mg' && ml) { const x = ml.items[+t.dataset.i], v = parseFloat(t.value.replace(',', '.')); if (x && v > 0) { x.g = v; const el = $('#mk' + t.dataset.i); if (el) el.textContent = `${fk(Math.round(x.kcal * x.g / x.g0))} kcal · P ${fk(Math.round(x.p * x.g / x.g0))} · G ${fk(Math.round(x.c * x.g / x.g0))} · L ${fk(Math.round(x.f * x.g / x.g0))}`; mealTotals(); } }
+  else if (k === 'mfix' && ml) ml.fix = t.value;
+  else if (k === 'mg' && ml) { const i = +t.dataset.i, x = ml.items[i], v = parseFloat(String(t.value).replace(',', '.')); if (x) { x.g = v > 0 ? Math.min(3000, Math.round(v * 10) / 10) : 0; mUpd(i); } }
   else if (k === 'cin') { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; }
   else if (k === 'gdk' && gd) { gd.key = t.value; clearTimeout(gdT); if (keyOk(cleanKey(t.value))) gdT = setTimeout(gdTest, 350); else if (gd.cls === 'err') gdMsg(''); }
 });
@@ -626,32 +707,54 @@ Object.assign(J.A, {
   cSugg: el => send(el.textContent),
   cClear: async () => { if (!await J.ask('Effacer la conversation ?', '', 'Effacer', true)) return; D().coach = []; J.save(true); J.render(); },
   fAI: () => openMealAI(),
-  mPhoto: async () => { const f = await N().pickImage(false); if (!f) return; try { const im = await imagePart(f); ml.part = im.part; ml.preview = im.preview; const t = $('#mtxt'); if (t) ml.text = t.value; mealInputSheet(); } catch (e) { J.toast('Photo illisible'); } },
-  mGo: async () => {
+  mPhoto: async () => {
+    if (!ml || ml.ph.length >= 3) return;
+    const f = await N().pickImage(false); if (!f || !ml) return;
+    try { const im = await imagePart(f); if (ml.ph.length >= 3) return; ml.ph.push(im); const w = $('#mphw'); if (w) w.innerHTML = phHtml(); else mealInputSheet(); }
+    catch (e) { J.toast('Photo illisible'); }
+  },
+  mPhDel: el => { ml.ph.splice(+el.dataset.i, 1); const w = $('#mphw'); if (w) w.innerHTML = phHtml(); },
+  mWhere: el => { const v = el.dataset.v; ml.where = ml.where === v ? '' : v; document.querySelectorAll('[data-act="mWhere"]').forEach(b => { const on = b.dataset.v === ml.where; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); },
+  mGo: () => {
     const t = $('#mtxt'); if (t) ml.text = t.value.trim();
-    if (!ml.part && !ml.text) { J.toast('Prends une photo ou décris le repas'); return; }
-    const sig = loadingSheet('Estimation des calories…');
-    try {
-      const parts = []; if (ml.text) parts.push({ text: 'Description : ' + ml.text }); else parts.push({ text: 'Estime ce repas.' }); if (ml.part) parts.push(ml.part);
-      const r = await gemini({ system: MEAL_SYS, schema: MEAL_SCHEMA, parts, signal: sig, wait: ml.part ? 60000 : 40000 });
-      if (!stillLoading()) return;
-      ml.items = (r.aliments || []).filter(x => x && x.grammes > 0).map(x => ({ nom: x.nom, g: Math.round(x.grammes), g0: x.grammes, kcal: x.kcal || 0, p: x.proteines || 0, c: x.glucides || 0, f: x.lipides || 0, on: true }));
-      ml.note = r.remarque || '';
-      if (!ml.items.length) { errorSheet(new AIErr('empty'), 'mBack'); return; }
-      mealResultSheet();
-    } catch (e) { if (e.code !== 'cancel') errorSheet(e, 'mGo2'); }
+    if (!ml.ph.length && !ml.text) { J.toast('Prends une photo ou décris le repas'); return; }
+    const n = ml.ph.length, L = [n > 1 ? `Estime ce repas (${n} photos du même repas).` : n ? 'Estime ce repas.' : 'Estime ce repas d’après sa description.'];
+    if (ml.where) L.push(ml.where === 'resto' ? 'Préparé au restaurant ou en fast-food.' : 'Préparé à la maison.');
+    if (ml.text) L.push('Description : ' + ml.text);
+    estimate([{ text: L.join('\n') }, ...ml.ph.map(p => p.part)], false);
   },
   mGo2: () => { mealInputSheet(); J.A.mGo(); },
   mBack: () => mealInputSheet(),
-  mTog: el => { const x = ml.items[+el.dataset.i]; x.on = !x.on; mealResultSheet(); },
+  mTog: el => { const i = +el.dataset.i, x = ml.items[i]; if (!x) return; x.on = !x.on; if (x.on && !(x.g > 0)) x.g = x.g0; mUpd(i, true); },
+  mLvl: el => {
+    const v = +el.dataset.v; ml.lvl = v;
+    ml.items.forEach((x, i) => { if (!x.fat) return; x.on = v > 0; if (v > 0) x.g = Math.max(1, Math.round(x.g0 * v)); mUpd(i, true); });
+    document.querySelectorAll('[data-act="mLvl"]').forEach(b => b.classList.toggle('on', +b.dataset.v === v));
+  },
   mMeal: el => { ml.meal = el.dataset.m; document.querySelectorAll('[data-act="mMeal"]').forEach(b => b.classList.toggle('on', b === el)); },
+  mFix: () => fixSheet(),
+  mFixAgain: () => fixSheet(),
+  mFixBack: () => mealResultSheet(),
+  mFixS: el => {
+    const t = $('#mfix'); if (!t) return;
+    ml.fix = t.value; const s = el.textContent, has = fixHas(s), P = fixParts();
+    t.value = ml.fix = has ? P.filter(x => J.norm(x) !== J.norm(s)).join(', ') : [...P, P.length ? s.charAt(0).toLowerCase() + s.slice(1) : s].join(', ');
+    el.classList.toggle('on', !has);
+  },
+  mFixGo: () => {
+    const t = $('#mfix'), v = ((t && t.value) || '').trim();
+    if (!v) { J.toast('Dis ce qui ne va pas'); if (t) t.focus(); return; }
+    ml.fix = v; estimate([{ text: 'Correction : ' + v + '\nRedonne la liste complète, corrigée.' }], true);
+  },
   mAdd: () => {
     const kept = ml.items.filter(x => x.on && x.g > 0); if (!kept.length) { J.toast('Rien à ajouter'); return; }
-    const k = N().curDay();
-    kept.forEach(x => { const r = 100 / x.g0; N().addFood(k, { name: x.nom, brand: '', src: 'ia', per: { kcal: Math.round(x.kcal * r), p: Math.round(x.p * r * 10) / 10, c: Math.round(x.c * r * 10) / 10, f: Math.round(x.f * r * 10) / 10 } }, x.g, ml.meal); });
-    const tot = Math.round(kept.reduce((a, x) => a + x.kcal * x.g / x.g0, 0));
-    ml = null; J.closeSheet(); J.toast(`${plural(kept.length, 'aliment')} · ${fk(tot)} kcal ajoutées`);
+    const k = N().curDay(), meal = ml.meal;
+    /* les calories cachées (huile, sauces…) vont au journal mais pas dans « Ajout rapide » */
+    const ids = kept.map(x => N().addFood(k, { name: x.nom, brand: x.cache ? 'ajouté par l’IA' : '', src: 'ia', per: x.per }, x.g, meal, null, { noRecent: x.cache }).id);
+    const tot = Math.round(kept.reduce((a, x) => a + mKcal(x), 0));
+    ml = null; J.closeSheet();
     if (J.route[0] === 'nut') J.render(); else J.go('nut/' + k);
+    J.toast(`${plural(kept.length, 'aliment')} · ${fk(tot)} kcal ajoutées`, '', { label: 'Annuler', fn: () => { const L = (D().food[k] || []).filter(x => !ids.includes(x.id)); if (L.length) D().food[k] = L; else delete D().food[k]; J.save(true); J.render(); } });
   },
   mach: async () => {
     if (!ready()) { needAI(); return; }
