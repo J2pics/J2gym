@@ -260,6 +260,12 @@ function toPlan(p, days) {
 
 /* ---------- affichage ---------- */
 let draft = null, shown = null, planNext = null, gc = null;
+/* « Créer mon programme » reprend les choix de la dernière fois (db.settings.pgc) : rien à recocher */
+function gcLoad() {
+  const s = D().settings.pgc || {}, ok = (v, L, d) => L.includes(v) ? v : d;
+  return { g: ok(s.g, Object.keys(GOAL), 'muscle'), l: ok(s.l, Object.keys(LV), guessLvl() || 'deb'), n: ok(s.n, [2, 3, 4, 5, 6], 3), t: ok(s.t, [20, 30, 45, 60], 45),
+    m: Array.isArray(s.m) ? s.m.filter(x => x in MAT) : [], f: ok(s.f, ['eq', 'haut', 'bas', 'abdos'], 'eq') };
+}
 const lvB = l => `<i class="lv ${l}">${LV[l] || ''}</i>`;
 const tplCard = t => `<button class="card pg-t" data-act="nav" data-to="prog/tpl/${t.id}"><span class="e" aria-hidden="true">${t.e}</span><span class="t"><b>${esc(t.name)}</b>
   <span class="m">${lvB(t.lvl)}${t.wd.length} séances/sem · ${t.dur} min</span><span>${esc(t.mat)}</span></span>${ic('right')}</button>`;
@@ -462,7 +468,7 @@ function aiSheet() {
   const f = !!fix;
   J.openSheet(`<div class="sh"><b class="h2">${f ? (fix.title || 'Changer quelque chose') : 'Créer avec l’IA'}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <p class="tx">${f ? 'Dis ce que tu veux changer : moins de jours, sans barre, plus de jambes, séances plus courtes, plus facile…' : 'Dis ce que tu veux : objectif, niveau, jours par semaine, durée, matériel, exercices que tu aimes ou pas, douleurs…'}</p>
-    <textarea class="inp" id="pgq" placeholder="${f ? 'ex. 3 jours au lieu de 4, sans tractions' : 'ex. 3 jours, débutant, 30 min, sans matériel'}" maxlength="600">${f ? '' : esc(aiQ)}</textarea>
+    <textarea class="inp" id="pgq" placeholder="${f ? 'ex. 3 jours au lieu de 4, sans tractions' : 'ex. 3 jours, débutant, 30 min, sans matériel'}" maxlength="600">${f ? '' : esc(aiQ || D().settings.pgq || '')}</textarea>
     ${f ? '' : `<p class="lb grp">Exemples</p><div class="pg-q">${EXQ.map((x, i) => `<button data-act="pgExQ" data-i="${i}">${esc(x)}</button>`).join('')}</div>`}
     <button class="btn wide" data-act="pgAIGo" style="margin-top:14px">${ic('spark')}${f ? 'Modifier le programme' : 'Créer le programme'}</button>
     <p class="src">L’IA voit ton profil et tes records pour régler la difficulté. Tu pourras tout modifier ensuite.</p>`, 'top');
@@ -491,11 +497,11 @@ async function aiRun(q) {
 /* ---------- actions ---------- */
 const byId = el => PR().find(x => x.id === el.dataset.id);
 Object.assign(J.A, {
-  pgNew: () => { gc = gc || { g: 'muscle', l: guessLvl() || 'deb', n: 3, t: 45, m: [], f: 'eq' }; genSheet(); },
+  pgNew: () => { gc = gc || gcLoad(); genSheet(); },
   pgNewAgain: () => { if (shown && shown.gc) gc = { ...shown.gc, m: shown.gc.m.slice() }; J.A.pgNew(); },
   pgC: el => { const k = el.dataset.k, v = el.dataset.v; gc[k] = k === 'n' || k === 't' ? +v : v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); },
   pgM: el => { const v = el.dataset.v, on = !gc.m.includes(v); gc.m = on ? [...gc.m, v] : gc.m.filter(x => x !== v); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); },
-  pgGen: () => { draft = gen(gc); J.closeSheet(); if (J.route[0] === 'prog' && J.route[1] === 'draft') { J.render(); scrollTo(0, 0); } else J.go('prog/draft'); },
+  pgGen: () => { D().settings.pgc = { ...gc, m: gc.m.slice() }; J.save(); draft = gen(gc); J.closeSheet(); if (J.route[0] === 'prog' && J.route[1] === 'draft') { J.render(); scrollTo(0, 0); } else J.go('prog/draft'); },
   pgUse: () => {
     if (!shown) return;
     const wasReplace = !!shown.replace, p = commit(shown);
@@ -537,7 +543,7 @@ Object.assign(J.A, {
   pgAIGo: () => {
     const t = $('#pgq'), q = clip(t ? t.value : '', 600);
     if (q.length < 3) { J.toast('Écris ce que tu veux en quelques mots'); if (t) t.focus(); return; }
-    if (fix) fix.q = q; else aiQ = q;
+    if (fix) fix.q = q; else { aiQ = q; D().settings.pgq = q; J.save(); }   /* redemandé tel quel la prochaine fois */
     aiRun(q);
   },
   pgAIRetry: () => { if (fix && fix.q) aiRun(fix.q); else if (aiQ) aiRun(aiQ); else aiSheet(); },

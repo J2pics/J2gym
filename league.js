@@ -235,7 +235,7 @@ const mBar = sc => `<span class="kbar rk-bar"><i style="width:${tierOf(sc) ? pct
 function hero(R) {
   const sc = R.sc.g, t = tierOf(sc);
   return `<div class="card rk-hero tt${t}">${badge(sc, 'b-xl')}<div class="t"><span class="lb">Rang général</span><b class="big">${TN[t]}</b>
-    ${t ? `${mBar(sc)}<small>${t < 7 ? `${pctOf(sc)} % vers ${TN[t + 1]}` : 'Le sommet. Respect.'} · moyenne de tes 3 meilleures maîtrises</small>` : '<small>Fais une séance ou note un sport pour être classé.</small>'}</div></div>`;
+    ${t ? `${mBar(sc)}<small>${t < 7 ? `${pctOf(sc)} % vers ${TN[t + 1]}` : 'Le sommet. Respect.'} · moyenne de tes 3 meilleures maîtrises</small>` : '<small>Fais une séance, note ton max ou un sport pour être classé.</small>'}</div></div>`;
 }
 function mCard(m, l, R) {
   const sc = R.sc[m], t = tierOf(sc), b = R.best[m];
@@ -252,6 +252,7 @@ function vRang() {
   h += J.hook('tip', 'rang');
   h += hero(R);
   h += `<div class="rk-grid">${MAST.map(([m, l]) => mCard(m, l, R)).join('')}</div>`;
+  h += `<button class="mxcta" data-act="mxNew">${ic('trophy')}<span><b>Noter un max</b><small>Tu connais ton record ? Il compte tout de suite pour ton rang</small></span>${ic('right')}</button>`;
   h += `<button class="rk-how" data-act="rkHow">${ic('trophy')}<span>Comment marchent les rangs ?</span>${ic('right')}</button>`;
   h += friendsBlock(R);
   h += musBlock(R) + exBlock(R);
@@ -517,7 +518,7 @@ function detailSheet(m) {
     r: 'Jours où tu t’es entraîné (séance de l’app ou sport de 20 min et plus) par semaine, sur les 8 dernières semaines.' }[m];
   const rows = L.map(it => `<${it.e ? `button data-act="nav" data-to="e/${it.id}"` : 'div'} class="rk-d">${badge(it.sc)}<div class="t"><b>${esc(it.name)}</b><span>${esc(it.vtxt)}${it.sub ? ' · ' + esc(it.sub) : ''}</span><small>${esc(nextTxt(it))}</small></div><span class="tn">${TN[tierOf(it.sc)]}</span></${it.e ? 'button' : 'div'}>`).join('');
   let more = '';
-  if (m === 'f' || m === 'p') more = `<p class="tx rk-miss">${m === 'f' ? 'Chaque exercice a son barème (développé, tirages, curls, presse, mollets…) : ouvre un exercice dans Suivi › Exercices pour voir le sien.' : 'Comptent : tractions, dips, pompes, muscle-up (assisté = Diamant), HSPU, pistol squat, nordic curl, front lever, planche, équilibre, L-sit, gainage, abdos…'}</p>`;
+  if (m === 'f' || m === 'p') more = `<button class="mxcta" data-act="mxNew" data-k="${m}">${ic('trophy')}<span><b>Noter un max</b><small>${m === 'f' ? 'Développé couché, squat, soulevé de terre…' : 'Tractions, dips, pompes…'}</small></span>${ic('right')}</button><p class="tx rk-miss">${m === 'f' ? 'Chaque exercice a son barème (développé, tirages, curls, presse, mollets…) : ouvre un exercice dans Suivi › Exercices pour voir le sien.' : 'Comptent : tractions, dips, pompes, muscle-up (assisté = Diamant), HSPU, pistol squat, nordic curl, front lever, planche, équilibre, L-sit, gainage, abdos…'}</p>`;
   if (m === 'c') more = `<p class="tx rk-miss">Note tes sorties avec la distance dans Nutrition › Dépenses.</p><button class="ghost wide" data-act="rkAct">+ Ajouter une activité</button>`;
   const refPts = m === 'f' ? ptsOf(STDS.bench) : m === 'p' ? ptsOf(STDS.pullup) : m === 'c' ? (fem() ? fDiv(RUN, 1.12) : RUN) : REG;
   const refFmt = m === 'f' ? v => `${fk(v)} kg` : m === 'p' ? v => `${Math.max(1, Math.ceil(v))} traction${Math.ceil(v) > 1 ? 's' : ''}` : m === 'c' ? v => `5 km en ${mmss(5 / v * 60)}` : v => `${fk(r1(v))} jour${v >= 2 ? 's' : ''} / sem`;
@@ -526,7 +527,7 @@ function detailSheet(m) {
   J.openSheet(`<div class="sh"><b class="h2">${l}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <div class="rk-sh tt${t}">${badge(sc, 'b-lg')}<div><b class="big">${TN[t]}</b>${t ? `${mBar(sc)}<small>${t < 7 ? pctOf(sc) + ' % vers ' + TN[t + 1] : 'Rang maximum'}</small>` : ''}</div></div>
     <p class="tx">${esc(how)}</p>
-    ${rows ? `<div class="card rk-dl">${rows}</div>` : `<div class="card empty" style="padding:22px 16px"><b>Rien pour l’instant</b>${m === 'c' ? 'Ajoute une course, du vélo, de la natation…' : m === 'r' ? 'Tes séances et ton sport comptent.' : 'Fais une séance ou note un max dans Suivi › Exercices.'}</div>`}
+    ${rows ? `<div class="card rk-dl">${rows}</div>` : `<div class="card empty" style="padding:22px 16px"><b>Rien pour l’instant</b>${m === 'c' ? 'Ajoute une course, du vélo, de la natation…' : m === 'r' ? 'Tes séances et ton sport comptent.' : 'Fais une séance ou note ton max (bouton juste en dessous).'}</div>`}
     ${more}${table}`);
 }
 /* tableau des 7 rangs d'un barème */
@@ -560,7 +561,7 @@ function howSheet() {
   J.openSheet(`<div class="sh"><b class="h2">Les rangs</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <p class="tx">7 rangs, calés sur le niveau moyen des gens en salle : 100 kg au développé couché (pour 75 kg), c’est Monstre ; un muscle-up assisté, c’est Diamant. Chaque exercice a son propre rang. Force et Poids du corps = moyenne de tes 3 meilleurs exercices, Cardio = ta meilleure perf, rang général = moyenne de tes 3 meilleures maîtrises.</p>
     <div class="rk-t big2">${[1, 2, 3, 4, 5, 6, 7].map(T => `<div class="${T === tierOf(R.sc.g) ? 'on' : ''}">${badge(T)}<b>${TN[T]}</b><span>${['Tu as commencé', 'Les bases sont là', 'Solide, au-dessus de la moyenne', 'Très bon niveau de salle', 'Ce qu’on remarque à la salle', 'Niveau compétition régionale', 'Élite. Rien à ajouter.'][T - 1]}</span></div>`).join('')}</div>
-    <p class="src">Les seuils de force s’ajustent à ton poids de corps et au sexe indiqué dans ton profil. Le 1RM est estimé (Epley, séries jusqu’à 12 reps) ; tes records notés à la main dans Suivi › Exercices comptent aussi. Les rangs se calculent sur ton téléphone ; seul ce qui sert au classement est envoyé si tu crées un code ami.</p>`);
+    <p class="src">Les seuils de force s’ajustent à ton poids de corps et au sexe indiqué dans ton profil. Le 1RM est estimé (Epley, séries jusqu’à 12 reps) ; tes records notés avec « Noter un max » comptent aussi. Les rangs se calculent sur ton téléphone ; seul ce qui sert au classement est envoyé si tu crées un code ami.</p>`);
 }
 function friendSheet(f) {
   profSheet(f, `<button class="ghost red wide" data-act="amiDel" data-id="${f.id}" style="margin-top:14px">Retirer de mes amis</button>`);
@@ -866,7 +867,7 @@ function checkUp() {
 J.A.rkGo = () => { J.closeSheet(); J.go('rang'); };
 J.on('sessionSaved', () => { checkUp(); schedulePush(1500); });
 J.on('movesChanged', () => { mvRev++; checkUp(); schedulePush(2500); });
-J.on('maxSaved', () => { checkUp(); schedulePush(1500); });
+J.on('maxSaved', () => { mvRev++; checkUp(); schedulePush(1500); });   /* un max modifié (pas le dernier) ne change pas la signature de ranks() */
 J.on('start', () => {
   if (!D().rkSeen || !D().rkSeen.x) D().rkSeen = tiersNow(ranks());
   setTimeout(() => schedulePush(0), 4000);

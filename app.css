@@ -1060,6 +1060,21 @@ button.rk-d>svg.i{color:var(--dim);width:18px;height:18px}
 .rk-exb .ghost svg{width:18px;height:18px}
 .rk-exf{padding:2px 0 0;margin-top:10px;border-top:1px solid var(--line)}
 .mxb{margin-top:10px}
+/* « Noter un max » bien en vue (Suivi › Rangs et Exercices, fiche d'un rang) */
+.mxcta{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:13px 14px;border-radius:16px;background:var(--surf);box-shadow:0 0 0 1.5px var(--acc) inset;text-align:left}
+.mxcta>svg:first-child{width:24px;height:24px;color:var(--acc);flex:none}
+.mxcta>span{flex:1;min-width:0}
+.mxcta b{display:block;font-size:15px;font-weight:800}
+.mxcta small{display:block;margin-top:1px;font-size:12.5px;font-weight:500;color:var(--dim);line-height:1.3}
+.mxcta>svg:last-child{width:18px;height:18px;color:var(--dim);flex:none}
+.sheet .mxcta{background:var(--field);margin:14px 0 4px}
+/* fiche du max : l'exercice (Changer) et la date sur une ligne */
+.mxe{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;margin-top:4px;padding:0 14px;border-radius:14px;background:var(--field);text-align:left}
+.mxe b{flex:1;min-width:0;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mxe span{flex:none;font-size:13px;font-weight:800;color:var(--acc)}
+.mxdl{display:flex;align-items:center;gap:12px;margin-top:12px}
+.mxdl span{flex:none;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.mxdl .inp{flex:1;min-width:0;min-height:46px;font:inherit;font-size:15px;font-weight:600;color:var(--ink)}
 .mxl{padding:2px 16px}
 .mxr{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 0;border-top:1px solid var(--line)}
 .mxr:first-child{border-top:0}
