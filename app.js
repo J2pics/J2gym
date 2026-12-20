@@ -62,7 +62,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '26';
+const APP_V = '27';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -283,6 +283,8 @@ function beep(kind = 'go') {
   try {
     if (kind === 'pip') tone(880, 0, .1, .25);
     else if (kind === 'demo') { [0, .55, 1.1].forEach(d => tone(880, d, .1, .25)); tone(1320, 1.65, .6, .45); }
+    else if (kind === 'ding') { tone(1046, 0, .12, .3); tone(1318, .14, .22, .3); }   /* changement de côté (échauffement / étirements) */
+    else if (kind === 'end') { [[784, 0], [988, .16], [1175, .32]].forEach(([f, d]) => tone(f, d, .14, .3)); tone(1568, .5, .7, .4); }   /* routine terminée */
     else tone(1320, 0, .6, .45);
   } catch (e) { /* pas d'audio */ }
 }
@@ -390,13 +392,13 @@ function render() {
 }
 const update = () => { render(); renderPad(); };
 function renderTabs() {
-  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', prog: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', coach: 'coach' };
+  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', prog: 'home', mob: 'home', go: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', coach: 'coach' };
   document.querySelectorAll('#tabs [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === map[route[0]]));
   $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
 }
 function renderLive() {
   const el = $('#live'), a = db.active;
-  if (!a || route[0] === 'wk') { el.hidden = true; return; }
+  if (!a || route[0] === 'wk' || route[0] === 'go') { el.hidden = true; return; }
   el.innerHTML = `<span class="t"><b>${a.editing ? 'Modification · ' : ''}${esc(a.name)}</b><span class="num">${a.editing ? 'Non enregistrée' : 'En cours · <span data-tk="el"></span>'}</span></span>${a.editing ? '' : liveRest(db.timer)}`;
   el.hidden = false; tick();
 }
@@ -495,6 +497,7 @@ function vWorkout() {
     <button class="fin" data-act="finish">${ed ? 'Enregistrer' : 'Terminer'}</button>
   </div>
   ${hook('tip', 'wk3')}
+  ${ed ? '' : hook('wkTop')}
   <div class="lrow wkl"><span class="lb">${ed ? 'Modification' : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} séries</span></div>
   ${a.items.map(excCard).join('') || '<div class="card empty"><b>Séance vide</b>Ajoute ton premier exercice.</div>'}
   <div class="wk-end">
@@ -781,7 +784,7 @@ function exForm(name = '', ed = null) {
 }
 function openStartSheet() {
   openSheet(`<div class="sh"><b class="h2">Démarrer</b></div><button class="btn wide" data-act="start">Séance libre</button>
-    <div class="opts" style="margin-top:12px"><button class="opt two" data-act="mxNew">${ic('trophy')}<span style="flex:1">Noter un max<small>Un record que tu connais, même fait avant l’app</small></span>${ic('right')}</button></div>
+    <div class="opts" style="margin-top:12px"><button class="opt two" data-act="mxNew">${ic('trophy')}<span style="flex:1">Noter un max<small>Un record que tu connais, même fait avant l’app</small></span>${ic('right')}</button>${hook('startOpts')}</div>
     ${db.routines.length ? `<p class="lb grp" style="margin:18px 4px 8px">Routines</p><div class="opts">${db.routines.map(r => `<button class="opt two" data-act="start" data-id="${r.id}"><span style="flex:1">${esc(r.name)}<small>${plural(r.items.length, 'exercice')}</small></span>${ic('right')}</button>`).join('')}</div>` : ''}`);
 }
 
@@ -836,6 +839,7 @@ function vSession(id) {
   <h1 class="h1" style="margin:12px 0 16px">${esc(s.name)}</h1>
   <div class="sumg"><div><b>${dur((s.end - s.start) / 1000)}</b><span>Durée</span></div><div><b>${volOrReps([s])[0]}</b><span>${volOrReps([s])[1]}</span></div><div><b>${workSets(s)}</b><span>Séries</span></div></div>
   ${burnLine((s.end - s.start) / 1000)}
+  ${hook('sessionTop', id)}
   ${s.items.map((it, ii) => { const e = exById(it.ex); return `<div class="card dx"><div class="hd2"><b>${esc(e.name)}</b><span class="lb">${M[e.muscle] || ''}</span></div><table>${it.sets.map((st, si) => {
     const lab = st.t === 'w' ? 'é' : st.t === 'd' ? 'd' : st.t === 'f' ? 'f' : setNumber(it, si);
     return `<tr><td>${lab}</td><td>${setTxt(st, e)}${P.flags[ii] && P.flags[ii][si] ? ' <span class="pr">Record</span>' : ''}</td><td class="r">${e.type === 'wr' && st.t !== 'w' && st.r ? '1RM ≈ ' + fk(Math.round(e1rm(st.w, st.r) * 2) / 2) : ''}</td></tr>`; }).join('')}</table></div>`; }).join('')}
@@ -1354,7 +1358,7 @@ window.J2 = {
   get sheetRes() { return sheetRes; }, set sheetRes(v) { sheetRes = v; }, set sheetCleanup(f) { sheetCleanup = f; },
   after: f => after.push(f), get route() { return route; }, head, suiviHead, chips, cap, THEMES,
   exById, searchEx, newItem, itemFromSpec, blankSet, pickExercises, exForm, startWorkout, lastWeight, burnKcal,
-  sessVol, workSets, prPass, e1rm, setTxt, bumpRev: () => { rev++; }, unlockAudio,
+  sessVol, workSets, prPass, e1rm, setTxt, bumpRev: () => { rev++; }, unlockAudio, beep, buzz,
   /* série ouverte dans le pavé : lire, écrire des valeurs, ajouter des échauffements (calculateur de exinfo.js) */
   pad: {
     ctx: () => { const c = padCtx(); return c ? { ...c, ii: pad.ii, si: pad.si, f: pad.f } : null; },

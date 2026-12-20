@@ -269,5 +269,14 @@ J.on('padCalc', c => {
     <span class="t">${P.out.length ? `Mets <b>${P.out.map(fk).join(' + ')} kg</b> de chaque côté` : `La barre seule (${fk(bar)} kg)`}${P.rest ? ` · il manque ${fk(P.rest)} kg` : ''}</span>`;
   return `<button class="pcl" data-act="calcPad">${body}${ic('right')}</button>`;
 });
-J.exinfo = { bodyCard, howCard, zones, I };
+/* fiche d'un mouvement d'échauffement / d'étirement (mob.js) : mêmes silhouettes, zones données directement */
+function zoneCard(P, S, lab = ['Muscle visé', 'Travaillent aussi']) {
+  const p = new Set(String(P || '').split(' ').filter(Boolean)), s = new Set(String(S || '').split(' ').filter(z => z && !p.has(z)));
+  if (!p.size) return '';
+  const back = ['ub', 'lb', 'tp', 'gl', 'ha', 'bd'].some(z => p.has(z)) && !['ch', 'qu', 'ab', 'bi', 'fd', 'ob', 'ad'].some(z => p.has(z));
+  const F = `<div><span>Face</span>${figure('a', p, s)}</div>`, B = `<div><span>Dos</span>${figure('p', p, s)}</div>`;
+  return `<div class="card bm"><div class="bm-figs">${back ? B + F : F + B}</div>
+    <div class="bm-leg"><p><i class="p"></i><span><small>${esc(lab[0])}</small><b>${esc(names(p))}</b></span></p>${s.size ? `<p><i class="s"></i><span><small>${esc(lab[1])}</small><b>${esc(names(s))}</b></span></p>` : ''}</div></div>`;
+}
+J.exinfo = { bodyCard, howCard, zones, I, zoneCard };
 })();
