@@ -619,14 +619,14 @@ function fixSheet() {
 /* ---------- machine en photo ---------- */
 const MACH_SYS = `Tu es coach en salle de sport. On te montre la photo d'une machine ou d'un équipement de musculation.
 Identifie-le (nom français courant en salle), décris en une phrase à quoi il sert, donne en une ou deux phrases les réglages clés (siège, dossier, amplitude, prise).
-Puis liste 1 à 4 exercices qu'on fait avec. Pour chacun : si l'exercice correspond à un exercice de la liste fournie, mets son id exact ; sinon id vide "" et un nom français court. Indique le muscle principal, le matériel et la mesure (wr = charge × reps, bw = poids du corps, dur = durée).
+Puis liste 1 à 4 exercices qu'on fait avec. Pour chacun : si l'exercice correspond à un exercice de la liste fournie, mets son id exact ; sinon id vide "" et un nom français court. Indique le muscle principal, le matériel et la mesure (wr = charge × reps, bw = poids du corps, dur = durée, car = cardio sur machine : tapis, vélo, rameur…).
 Si la photo ne montre pas d'équipement de sport, mets machine = "Non reconnu" et une liste vide. Réponds uniquement en JSON.`;
 function machSchema() {
   return { type: 'OBJECT', properties: {
     machine: { type: 'STRING' }, description: { type: 'STRING' }, reglages: { type: 'STRING' },
     exercices: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
       id: { type: 'STRING' }, nom: { type: 'STRING' },
-      muscle: { type: 'STRING', enum: Object.keys(J.M) }, materiel: { type: 'STRING', enum: Object.keys(J.EQ) }, mesure: { type: 'STRING', enum: ['wr', 'bw', 'dur'] } },
+      muscle: { type: 'STRING', enum: Object.keys(J.M) }, materiel: { type: 'STRING', enum: Object.keys(J.EQ) }, mesure: { type: 'STRING', enum: ['wr', 'bw', 'dur', 'car'] } },
       required: ['id', 'nom', 'muscle', 'materiel', 'mesure'] } } },
     required: ['machine', 'exercices'] };
 }
@@ -768,7 +768,7 @@ Object.assign(J.A, {
     const ids = sel.map(x => {
       if (x.known) return x.id;
       const same = D().exercises.find(e => J.norm(e.name) === J.norm(x.nom)); if (same) return same.id;
-      const id = 'c-' + uid(); D().exercises.push({ id, name: x.nom, muscle: x.muscle in J.M ? x.muscle : 'pecs', equip: x.materiel in J.EQ ? x.materiel : 'machine', type: ['wr', 'bw', 'dur'].includes(x.mesure) ? x.mesure : 'wr', rest: null, custom: true, note: mc.r.reglages ? 'Réglages : ' + mc.r.reglages : '' });
+      const id = 'c-' + uid(); D().exercises.push({ id, name: x.nom, muscle: x.muscle in J.M ? x.muscle : 'pecs', equip: x.materiel in J.EQ ? x.materiel : 'machine', type: ['wr', 'bw', 'dur', 'car'].includes(x.mesure) ? x.mesure : 'wr', rest: null, custom: true, note: mc.r.reglages ? 'Réglages : ' + mc.r.reglages : '' });
       return id;
     });
     J.bumpRev(); J.save(true);

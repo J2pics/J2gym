@@ -45,9 +45,11 @@ function encPlan() {
   }));
   return { v: 1, w, r: R, x: xList(X), tm: P.time };
 }
+/* réglages d'un bloc de cardio (vitesse, inclinaison, niveau…) : seulement des nombres connus */
+const carF = x => { const o = {}; if (x && typeof x === 'object') for (const k of J.CAR.K) { const v = +x[k]; if (x[k] != null && isFinite(v) && v >= 0 && v < 1e6) o[k] = v; } return Object.keys(o).length ? o : null; };
 function encSess(s) {
   const X = {};
-  const it = s.items.slice(0, 30).map(i => ({ ex: exRef(i.ex, X), st: i.sets.filter(x => x.done !== false).slice(0, 25).map(x => [x.w ?? null, x.r ?? null, x.d ?? null, x.t || 'n']) }));
+  const it = s.items.slice(0, 30).map(i => ({ ex: exRef(i.ex, X), st: i.sets.filter(x => x.done !== false).slice(0, 25).map(x => { const q = [x.w ?? null, x.r ?? null, x.d ?? null, x.t || 'n'], c = carF(x); if (c) q.push(c); return q; }) }));   /* 5e case : réglages du cardio */
   return { v: 1, n: s.name, t0: s.start, du: Math.max(1, Math.round((s.end - s.start) / 60000)), it, x: xList(X) };
 }
 const planTitle = () => { const n = D().plan.week.reduce((a, L) => a + L.filter(it => J.plan.lab(it)).length, 0); return `Semaine type · ${plural(n, 'séance')}`; };
@@ -87,7 +89,7 @@ function exInfo(id, X) {
   if (b) return b;
   const d = X[id]; if (!d || !str(d.n, 40)) return null;
   const mine = D().exercises.find(e => e.custom && J.norm(e.name) === J.norm(str(d.n, 40)));
-  return mine || { id, name: str(d.n, 40), muscle: J.M[d.m] ? d.m : '', equip: J.EQ[d.q] ? d.q : '', type: ['wr', 'bw', 'dur'].includes(d.ty) ? d.ty : 'wr', custom: true, isNew: true };
+  return mine || { id, name: str(d.n, 40), muscle: J.M[d.m] ? d.m : '', equip: J.EQ[d.q] ? d.q : '', type: ['wr', 'bw', 'dur', 'car'].includes(d.ty) ? d.ty : 'wr', custom: true, isNew: true };
 }
 const xMap = d => Object.fromEntries(arr(d.x, 80).filter(e => e && typeof e === 'object').map(e => [str(e.id, 40), e]));
 function rtCard(r, X) {
@@ -131,7 +133,7 @@ function vShare(code) {
   } else if (x.k === 'sess') {
     const its = arr(d.it, 30).map(i => ({ e: exInfo(str(i.ex, 40), X), st: arr(i.st, 25).filter(Array.isArray) })).filter(i => i.e);
     h += top + `<div class="sumg"><div><b>${its.length}</b><span>Exercices</span></div><div><b>${its.reduce((a, i) => a + i.st.filter(q => q[3] !== 'w').length, 0)}</b><span>Séries</span></div><div><b>${+d.du > 0 ? J.dur(+d.du * 60) : '—'}</b><span>Durée</span></div></div>
-      ${its.map(i => `<div class="card dx"><div class="hd2"><b>${esc(i.e.name)}</b><span class="lb">${J.M[i.e.muscle] || ''}</span></div><table>${i.st.map((q, k) => `<tr><td>${q[3] === 'w' ? 'é' : i.st.slice(0, k + 1).filter(z => z[3] !== 'w').length}</td><td>${esc(J.setTxt({ w: +q[0] || 0, r: +q[1] || 0, d: +q[2] || 0 }, i.e))}</td><td class="r"></td></tr>`).join('')}</table></div>`).join('')}
+      ${its.map(i => `<div class="card dx"><div class="hd2"><b>${esc(i.e.name)}</b><span class="lb">${J.M[i.e.muscle] || ''}</span></div><table>${i.st.map((q, k) => `<tr><td>${q[3] === 'w' ? 'é' : i.st.slice(0, k + 1).filter(z => z[3] !== 'w').length}</td><td>${esc(J.setTxt({ w: +q[0] || 0, r: +q[1] || 0, d: +q[2] || 0, ...(carF(q[4]) || {}) }, i.e))}</td><td class="r"></td></tr>`).join('')}</table></div>`).join('')}
       <div class="wk-end"><button class="btn wide" data-act="shDo">Faire cette séance</button><button class="ghost wide" data-act="shImpRt">Enregistrer comme routine</button></div>`;
   } else h += '<div class="card empty"><b>Partage inconnu</b>Mets l’app à jour.</div>';
   if (mine) h += `<p class="src">C’est ton partage. <button class="lk" data-act="shOpenMine" data-sh="${c}">Envoyer le lien</button></p>`;

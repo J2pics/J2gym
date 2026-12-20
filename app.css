@@ -1631,3 +1631,19 @@ body[data-r="go"] #app{padding-bottom:calc(var(--sab) + 18px)}
   .mv-home b{font-size:12.5px}
   .mv-home button>span:last-child>span{font-size:10.5px}
 }
+/* ---------- cardio (cardio.js) : réglages notés, échauffement en cardio, cardio de la semaine ---------- */
+.sets.n4 .fv{font-size:15px}
+.sets.n4 .srow.th{letter-spacing:.02em}
+.exc .meta .mlk{display:inline;padding:3px 0;background:none;border:0;color:var(--acc);font:inherit;font-weight:700;text-align:left}
+.mv-carb{display:block;width:100%;margin:-4px 0 12px;padding:8px 4px;background:none;color:var(--acc);font-weight:700;font-size:13.5px;text-align:left}
+.mv-cardio{margin-top:12px}
+.mv-cardio p{font-size:14px;line-height:1.5;color:var(--dim);margin:6px 0 12px}
+.wkcar{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:13px;font-weight:600;color:var(--dim)}
+.wkcar .i{flex:none;width:17px;height:17px;color:var(--acc)}
+.wkcar b{color:var(--ink)}
+.opt[disabled]{opacity:.42}
+.opt[aria-pressed="true"]{color:var(--ink)}
+@media (max-width:370px){
+  .sets.n4 .fv{font-size:13.5px}
+  .sets.n4 .srow.th{font-size:9px;letter-spacing:0}
+}

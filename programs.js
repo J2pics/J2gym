@@ -21,45 +21,47 @@ const LET = 'ABCDEFGHIJ';
 const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 const pl = (n, one, many) => n + ' ' + (n > 1 ? many : one);
 const rl = s => (s >= 60 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + String(s % 60).padStart(2, '0') : '') : s + ' s');
+const rr = it => it.rest > 0 ? it.rest : it.ex && J.restOf ? J.restOf({ ex: it.ex }) : 0;   /* repos montré : celui de la séance, sinon celui de l'exercice ou des Réglages */
 const emoji1 = s => { const m = String(s || '').match(/\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*/u); return m ? m[0] : ''; };
 const aiOk = () => !!(J.ai && J.ai.offer());
 const shareOk = () => { const a = J.nutr && J.nutr.ageNow ? J.nutr.ageNow() : null; return a == null || a >= 15; };   /* partage en ligne : 15 ans et plus */
 
-/* ---------- programmes prêts : [exercice, séries, reps, repos en s] ---------- */
+/* ---------- programmes prêts : [exercice, séries, reps, repos en s]
+   Sans repos : celui des Réglages (3 min, 2 min au poids du corps). Seuls les circuits de la sèche gardent un repos court. ---------- */
 const T = (id, e, name, lvl, wd, dur, weeks, mat, desc, prog, S) => ({ id, e, name, lvl, wd, dur, weeks, mat, desc, prog,
-  S: S.map(([n, L]) => ({ n, items: L.map(([ex, sets, reps, rest]) => ({ ex, sets, reps, rest })) })) });
+  S: S.map(([n, L]) => ({ n, items: L.map(([ex, sets, reps, rest]) => ({ ex, sets, reps, ...(rest ? { rest } : {}) })) })) });
 const TPL = [
   T('deb', '🌱', 'Débuter au poids du corps', 'deb', [0, 2, 4], 35, 8, 'Aucun · une table solide',
     'Trois séances full body par semaine pour apprendre les mouvements de base et poser une vraie base de force.',
     'À chaque séance, essaie de faire 1 ou 2 reps de plus. Quand tu atteins le haut de la fourchette sur toutes les séries, passe à la variante plus dure : pompes inclinées → sur les genoux → classiques.',
-    [['Full body A', [['air-squat', 3, '12–20', 60], ['incline-pushup', 3, '8–15', 60], ['inverted-row', 3, '6–12', 75], ['glute-bridge', 3, '12–20', 45], ['plank', 3, '20–40 s', 45]]],
-     ['Full body B', [['bw-lunge', 3, '8–12', 60], ['knee-pushup', 3, '8–15', 60], ['superman', 3, '10–15', 45], ['bench-dips', 3, '6–12', 60], ['hollow', 3, '15–30 s', 45]]],
-     ['Full body C', [['wall-sit', 3, '30–60 s', 60], ['pike-pushup', 3, '5–10', 75], ['inverted-row', 3, '6–12', 75], ['bw-calf', 3, '15–25', 45], ['mountain', 3, '20–30 s', 45]]]]),
+    [['Full body A', [['air-squat', 3, '12–20'], ['incline-pushup', 3, '8–15'], ['inverted-row', 3, '6–12'], ['glute-bridge', 3, '12–20'], ['plank', 3, '20–40 s']]],
+     ['Full body B', [['bw-lunge', 3, '8–12'], ['knee-pushup', 3, '8–15'], ['superman', 3, '10–15'], ['bench-dips', 3, '6–12'], ['hollow', 3, '15–30 s']]],
+     ['Full body C', [['wall-sit', 3, '30–60 s'], ['pike-pushup', 3, '5–10'], ['inverted-row', 3, '6–12'], ['bw-calf', 3, '15–25'], ['mountain', 3, '20–30 s']]]]),
   T('maison', '🏠', 'Maison sans matériel', 'inter', [0, 2, 4], 40, 8, 'Aucun · une chaise, une table solide',
     'Tout le corps à la maison, sans barre ni haltères : haut du corps, jambes, et une séance complète plus intense.',
     'Ajoute des reps chaque semaine. Trop facile ? Ralentis la descente (3 secondes), puis passe aux pompes déclinées et au pistol assisté avec un banc plus bas.',
-    [['Haut du corps', [['pushup', 4, '10–20', 75], ['inverted-row', 4, '8–15', 75], ['pike-pushup', 3, '6–12', 75], ['bench-dips', 3, '10–15', 60], ['diamond-pushup', 3, '6–12', 60], ['hollow', 3, '20–40 s', 45]]],
-     ['Jambes et abdos', [['bw-lunge', 4, '10–15', 60], ['box-pistol', 3, '5–10', 75], ['glute-bridge', 3, '15–25', 45], ['bw-calf', 3, '15–25', 45], ['plank', 3, '40–60 s', 45], ['side-plank', 2, '20–40 s', 30]]],
-     ['Full body intense', [['decline-pushup', 3, '8–15', 75], ['jump-squat', 3, '8–15', 60], ['inverted-row', 3, '8–15', 75], ['superman', 3, '12–15', 45], ['burpee', 3, '8–12', 60], ['mountain', 3, '30 s', 30]]]]),
+    [['Haut du corps', [['pushup', 4, '10–20'], ['inverted-row', 4, '8–15'], ['pike-pushup', 3, '6–12'], ['bench-dips', 3, '10–15'], ['diamond-pushup', 3, '6–12'], ['hollow', 3, '20–40 s']]],
+     ['Jambes et abdos', [['bw-lunge', 4, '10–15'], ['box-pistol', 3, '5–10'], ['glute-bridge', 3, '15–25'], ['bw-calf', 3, '15–25'], ['plank', 3, '40–60 s'], ['side-plank', 2, '20–40 s']]],
+     ['Full body intense', [['decline-pushup', 3, '8–15'], ['jump-squat', 3, '8–15'], ['inverted-row', 3, '8–15'], ['superman', 3, '12–15'], ['burpee', 3, '8–12'], ['mountain', 3, '30 s']]]]),
   T('street', '💪', 'Street workout Haut / Bas', 'inter', [0, 1, 3, 4], 50, 10, 'Barre de traction · barres à dips',
     'Quatre séances : deux pour le haut du corps (tirage, poussée), deux pour les jambes. Le classique du street workout.',
     'Quand tu dépasses 12 tractions ou 15 dips propres, ajoute du lest (sac à dos) ou passe à des variantes plus dures (archer, muscle-up).',
-    [['Haut A · tirage', [['pullup', 4, '5–10', 120], ['inverted-row', 3, '8–15', 90], ['chinup', 3, '5–10', 120], ['dead-hang', 2, '30–60 s', 60], ['hollow', 3, '20–40 s', 45]]],
-     ['Bas A', [['box-pistol', 3, '5–10', 90], ['bw-lunge', 3, '10–15', 60], ['jump-squat', 3, '8–12', 60], ['glute-bridge', 3, '15–20', 45], ['bw-calf', 4, '15–25', 45]]],
-     ['Haut B · poussée', [['dips', 4, '6–12', 120], ['pushup', 3, '12–25', 75], ['pike-pushup', 3, '6–12', 90], ['diamond-pushup', 2, '8–15', 60], ['leg-raise', 3, '8–15', 60]]],
-     ['Bas B', [['jump-squat', 4, '8–12', 75], ['box-pistol', 3, '6–10', 90], ['wall-sit', 3, '45–90 s', 60], ['superman', 3, '12–15', 45], ['side-plank', 3, '30–45 s', 30]]]]),
+    [['Haut A · tirage', [['pullup', 4, '5–10'], ['inverted-row', 3, '8–15'], ['chinup', 3, '5–10'], ['dead-hang', 2, '30–60 s'], ['hollow', 3, '20–40 s']]],
+     ['Bas A', [['box-pistol', 3, '5–10'], ['bw-lunge', 3, '10–15'], ['jump-squat', 3, '8–12'], ['glute-bridge', 3, '15–20'], ['bw-calf', 4, '15–25']]],
+     ['Haut B · poussée', [['dips', 4, '6–12'], ['pushup', 3, '12–25'], ['pike-pushup', 3, '6–12'], ['diamond-pushup', 2, '8–15'], ['leg-raise', 3, '8–15']]],
+     ['Bas B', [['jump-squat', 4, '8–12'], ['box-pistol', 3, '6–10'], ['wall-sit', 3, '45–90 s'], ['superman', 3, '12–15'], ['side-plank', 3, '30–45 s']]]]),
   T('mu', '🎯', 'Objectif premier muscle-up', 'inter', [0, 2, 4], 45, 8, 'Barre de traction · barres à dips · élastique',
     'Pour réussir ton premier muscle-up : traction explosive, transition avec élastique et dips solides.',
     'Le muscle-up arrive souvent vers 10 tractions propres et 15 dips. Prends un élastique plus fin chaque semaine et note tes essais dans « Muscle-up ».',
-    [['Traction explosive', [['scap-pullup', 2, '8–10', 60], ['pullup', 5, '3–6', 150], ['negative-pullup', 3, '3–5', 120], ['hollow', 3, '20–30 s', 45]]],
-     ['Transition et dips', [['muscle-up-band', 5, '2–4', 150], ['dips', 4, '8–12', 120], ['inverted-row', 3, '8–12', 90], ['leg-raise', 3, '8–12', 60]]],
-     ['Force de tirage', [['pullup', 4, '6–10', 120], ['chinup', 3, '6–10', 120], ['inverted-row', 3, '10–15', 75], ['dips', 3, '8–12', 90], ['dead-hang', 3, '30–45 s', 60]]]]),
+    [['Traction explosive', [['scap-pullup', 2, '8–10'], ['pullup', 5, '3–6'], ['negative-pullup', 3, '3–5'], ['hollow', 3, '20–30 s']]],
+     ['Transition et dips', [['muscle-up-band', 5, '2–4'], ['dips', 4, '8–12'], ['inverted-row', 3, '8–12'], ['leg-raise', 3, '8–12']]],
+     ['Force de tirage', [['pullup', 4, '6–10'], ['chinup', 3, '6–10'], ['inverted-row', 3, '10–15'], ['dips', 3, '8–12'], ['dead-hang', 3, '30–45 s']]]]),
   T('skills', '🤸', 'Figures : équilibre, L-sit, planche', 'inter', [0, 2, 4], 45, 10, 'Un mur, une table solide · parallettes en option',
     'Apprends l’équilibre sur les mains, le L-sit et la planche groupée, avec la force qui va avec.',
     'Pour chaque figure, tiens 3 × 15 secondes propres avant de passer à la variante suivante. Travaille les figures en début de séance, quand tu es frais.',
-    [['Équilibre', [['wall-handstand', 5, '20–40 s', 90], ['frog-stand', 4, '10–20 s', 60], ['pike-pushup', 4, '6–10', 90], ['hollow', 3, '20–40 s', 45]]],
-     ['Planche et L-sit', [['frog-stand', 3, '15–30 s', 60], ['tuck-planche', 5, '5–15 s', 120], ['tuck-lsit', 4, '10–20 s', 90], ['pushup', 3, '10–20', 75]]],
-     ['Force de base', [['decline-pushup', 4, '8–15', 90], ['inverted-row', 4, '8–12', 90], ['pike-pushup', 3, '8–12', 90], ['hollow', 3, '30–45 s', 45], ['superman', 3, '12–15', 45]]]]),
+    [['Équilibre', [['wall-handstand', 5, '20–40 s'], ['frog-stand', 4, '10–20 s'], ['pike-pushup', 4, '6–10'], ['hollow', 3, '20–40 s']]],
+     ['Planche et L-sit', [['frog-stand', 3, '15–30 s'], ['tuck-planche', 5, '5–15 s'], ['tuck-lsit', 4, '10–20 s'], ['pushup', 3, '10–20']]],
+     ['Force de base', [['decline-pushup', 4, '8–15'], ['inverted-row', 4, '8–12'], ['pike-pushup', 3, '8–12'], ['hollow', 3, '30–45 s'], ['superman', 3, '12–15']]]]),
   T('seche', '🔥', 'Sèche : circuits express', 'deb', [0, 1, 3, 5], 25, 6, 'Aucun',
     'Quatre circuits courts et intenses, avec très peu de repos, pour brûler un maximum en peu de temps.',
     'Ce qui fait perdre le gras, c’est surtout ton alimentation : suis ton objectif de calories dans Nutrition. Chaque semaine, essaie de faire quelques reps de plus dans le même temps.',
@@ -70,10 +72,10 @@ const TPL = [
   T('force', '🏆', 'Force avancée au poids du corps', 'avance', [0, 1, 3, 4], 60, 10, 'Barre de traction · barres à dips · lest en option',
     'Pour les confirmés : tractions et dips lourds, pistol, nordic, et les figures de force (front lever, planche, équilibre).',
     'Ajoute du lest aux tractions et aux dips dès que tu dépasses 8 reps. Pour les figures, tiens 3 × 15 s propres avant la variante suivante.',
-    [['Tirage lourd', [['pullup', 5, '3–6', 180], ['tuck-front-lever', 4, '8–15 s', 120], ['muscle-up', 4, '1–3', 180], ['chinup', 3, '6–10', 120], ['leg-raise', 3, '10–15', 60]]],
-     ['Jambes', [['pistol', 4, '4–8', 120], ['nordic', 4, '3–6', 150], ['jump-squat', 4, '6–8', 90], ['glute-bridge', 3, '10–15', 60], ['bw-calf', 4, '15–20', 45]]],
-     ['Poussée lourde', [['dips', 5, '5–8', 180], ['hspu', 4, '3–6', 150], ['archer-pushup', 3, '5–10', 90], ['l-sit', 4, '10–20 s', 90]]],
-     ['Figures', [['handstand', 6, '15–30 s', 90], ['tuck-planche', 5, '8–15 s', 120], ['tuck-front-lever', 4, '10–15 s', 120], ['hollow', 3, '30–60 s', 45]]]])
+    [['Tirage lourd', [['pullup', 5, '3–6'], ['tuck-front-lever', 4, '8–15 s'], ['muscle-up', 4, '1–3'], ['chinup', 3, '6–10'], ['leg-raise', 3, '10–15']]],
+     ['Jambes', [['pistol', 4, '4–8'], ['nordic', 4, '3–6'], ['jump-squat', 4, '6–8'], ['glute-bridge', 3, '10–15'], ['bw-calf', 4, '15–20']]],
+     ['Poussée lourde', [['dips', 5, '5–8'], ['hspu', 4, '3–6'], ['archer-pushup', 3, '5–10'], ['l-sit', 4, '10–20 s']]],
+     ['Figures', [['handstand', 6, '15–30 s'], ['tuck-planche', 5, '8–15 s'], ['tuck-front-lever', 4, '10–15 s'], ['hollow', 3, '30–60 s']]]])
 ];
 const tplDraft = t => ({ src: 'pdc', tpl: t.id, name: t.name, e: t.e, lvl: t.lvl, desc: t.desc, prog: t.prog, tips: [], weeks: t.weeks, wd: t.wd.slice(), dur: t.dur, mat: t.mat,
   S: t.S.map(s => ({ n: s.n, items: s.items.map(x => ({ ...x })) })) });
@@ -109,13 +111,13 @@ const SPLIT = {
 const UPPER = new Set(['pushH', 'pushV', 'dips', 'pullV', 'pullH']), LOWER = new Set(['knee', 'hip', 'calf']);
 const FOCUS = { haut: ['pushH', 'pullV'], bas: ['knee', 'hip'], abdos: ['core', 'core'] };
 const GOAL = {
-  muscle: { e: '💪', l: '💪 Muscle', n: 'Muscle au poids du corps', s: [4, 3], r: [90, 75], c: 1, w: 8,
+  muscle: { e: '💪', l: '💪 Muscle', n: 'Muscle au poids du corps', s: [4, 3], c: 1, w: 8,
     p: 'Vise le haut de la fourchette sur toutes les séries, puis passe à la variante plus dure ou ralentis la descente (3 secondes). Garde 1 ou 2 reps en réserve.' },
-  force: { e: '🏋️', l: '🏋️ Force', n: 'Force au poids du corps', s: [5, 3], r: [150, 120], c: 0, w: 8,
+  force: { e: '🏋️', l: '🏋️ Force', n: 'Force au poids du corps', s: [5, 3], c: 0, w: 8,
     p: 'Peu de reps, beaucoup de repos. Quand tu fais le haut de la fourchette, passe à la variante plus dure ou ajoute du lest (sac à dos).' },
-  seche: { e: '🔥', l: '🔥 Sèche', n: 'Sèche au poids du corps', s: [4, 3], r: [30, 30], c: 2, w: 6,
+  seche: { e: '🔥', l: '🔥 Sèche', n: 'Sèche au poids du corps', s: [4, 3], r: 30, c: 2, w: 6,
     p: 'Enchaîne avec très peu de repos. Chaque semaine, quelques reps de plus. Pour perdre du gras, suis ton objectif de calories dans Nutrition.' },
-  skills: { e: '🤸', l: '🤸 Figures', n: 'Figures et force', s: [4, 3], r: [90, 75], c: 1, w: 10,
+  skills: { e: '🤸', l: '🤸 Figures', n: 'Figures et force', s: [4, 3], c: 1, w: 10,
     p: 'Travaille les figures en début de séance, quand tu es frais. Tiens 3 × 15 s propres avant de passer à la variante suivante.' }
 };
 const REP = {   /* [force, muscle, sèche] ; sinon selon le type */
@@ -132,7 +134,7 @@ const REP = {   /* [force, muscle, sèche] ; sinon selon le type */
   'dead-hang': ['20–40 s', '30–60 s', '30–45 s'], hollow: ['15–30 s', '20–40 s', '20–30 s']
 };
 const SKILL = new Set(['frog-stand', 'wall-handstand', 'handstand', 'tuck-planche', 'tuck-front-lever', 'l-sit', 'tuck-lsit']);
-/* exercices principaux possibles (le reste : accessoires, jamais en tête de séance avec 5 séries et 2 min 30 de repos) */
+/* exercices principaux possibles (le reste : accessoires, jamais en tête de séance avec 5 séries) */
 const MAINP = new Set(['pushH', 'pullV', 'pullH', 'dips', 'pushV', 'knee']);
 const ACC = new Set(['superman', 'bw-calf', 'mountain', 'side-plank', 'plank', 'hollow', 'dead-hang', 'scap-pullup', 'burpee', 'crunch', 'wall-sit']);
 const MAT = { barre: 'barre de traction', para: 'barres à dips', elas: 'élastique' };
@@ -166,9 +168,7 @@ function gen(c) {
       if (main) mains++;
       const reps = (REP[id] || (e.type === 'dur' ? ['15–30 s', '20–40 s', '30 s'] : ['4–8', '8–15', '12–20']))[c.g === 'skills' ? 1 : G.c];
       const sets = sk ? (L ? 5 : 4) : main ? G.s[0] - (L ? 0 : 1) : G.s[1];
-      let rest = sk ? (L ? 120 : 90) : main ? G.r[0] : acc ? Math.min(G.r[1], 60) : G.r[1];
-      if (c.g === 'seche') rest = 30;
-      items.push({ ex: id, sets: Math.max(2, sets), reps, rest });
+      items.push({ ex: id, sets: Math.max(2, sets), reps, ...(G.r ? { rest: G.r } : {}) });   /* repos des Réglages, sauf circuits de la sèche */
     }
     /* peu d'exercices possibles avec ce matériel : une série de plus sur les premiers pour garder la durée */
     for (let i = 0, miss = N - items.length; i < miss && i < items.length; i++) items[i].sets = Math.min(6, items[i].sets + 1);
@@ -299,7 +299,7 @@ function sessCard(s, i, p) {
   const nw = s.items.some(it => !it.ex);
   return `<div class="card pg-s"><div class="pg-sh"><span class="n" aria-hidden="true">${LET[i] || i + 1}</span><b class="h2">${esc(s.n)}</b>${p ? `<button class="icb" data-act="nav" data-to="r/${s.rid}" aria-label="Modifier ${esc(s.n)}">${ic('edit')}</button>` : ''}</div>
     <ol class="pg-ex">${s.items.map(it => { const e = it.ex ? J.exById(it.ex) : null; return `<li>${e ? `<button class="x" data-act="exHow" data-id="${e.id}">${esc(e.name)}</button>` : `<span class="x">${esc(it.nw.name)} <i class="nw">nouveau</i></span>`}
-      <span class="r">${it.sets} × ${esc(it.reps || '?')}</span>${it.rest ? `<small>repos ${rl(it.rest)}</small>` : '<small></small>'}</li>`; }).join('') || '<li class="emp">Aucun exercice pour l’instant</li>'}</ol>
+      <span class="r">${it.sets} × ${esc(it.reps || '?')}</span>${rr(it) ? `<small>repos ${rl(rr(it))}</small>` : '<small></small>'}</li>`; }).join('') || '<li class="emp">Aucun exercice pour l’instant</li>'}</ol>
     ${p ? `<button class="ghost wide" data-act="start" data-id="${s.rid}">Démarrer cette séance</button>` : nw ? '<p class="src" style="margin-top:6px">« nouveau » : exercice ajouté à ta liste quand tu enregistres.</p>' : ''}</div>`;
 }
 function page(d, p, o = {}) {
@@ -401,8 +401,8 @@ Règles :
 - Respecte la demande : objectif, niveau, nombre de jours, durée, matériel disponible, exercices aimés ou à éviter, douleurs ou blessures (dans ce cas : prudence, exercices sans douleur, et conseille de voir un médecin si ça dure).
 - S'il manque une info, choisis le plus raisonnable (par défaut : 3 séances full body de 40 minutes).
 - 1 à 6 séances DIFFÉRENTES (une par séance type de la semaine), 3 à 8 exercices chacune, qui tiennent dans la durée demandée (environ 6 à 8 minutes par exercice avec le repos, moins pour les circuits).
-- Utilise EN PRIORITÉ les exercices de la liste fournie, avec leur id exact. Seulement si un exercice indispensable n'existe pas : id vide "", nom court, muscle, matériel et mesure (wr = charge et reps, bw = poids du corps en reps, dur = durée).
-- series : 1 à 6. reps : texte court, une fourchette comme "8–12" ou "3–5", ou une durée comme "20–30 s" pour les exercices en durée. repos : secondes entre les séries (30 à 240).
+- Utilise EN PRIORITÉ les exercices de la liste fournie, avec leur id exact. Seulement si un exercice indispensable n'existe pas : id vide "", nom court, muscle, matériel et mesure (wr = charge et reps, bw = poids du corps en reps, dur = durée, car = cardio sur machine).
+- series : 1 à 6. reps : texte court, une fourchette comme "8–12" ou "3–5", ou une durée comme "20–30 s" pour les exercices en durée, ou en minutes comme "10 min" pour le cardio (1 série, repos 0). repos : 0 = le repos par défaut de l'appli (3 min, 2 min au poids du corps), à garder presque toujours ; un nombre de secondes (30 à 240) seulement si le programme l'exige (circuits, sèche).
 - Adapte la difficulté au niveau et aux records : un débutant fait des variantes faciles (pompes inclinées, tractions australiennes ou négatives…).
 - jours : les jours conseillés, un par séance de la semaine, bien répartis (pas deux séances dures des mêmes muscles deux jours de suite).
 - semaines : durée du cycle, de 4 à 12.
@@ -416,7 +416,7 @@ const schema = () => ({ type: 'OBJECT', properties: {
     nom: { type: 'STRING' },
     exercices: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
       id: { type: 'STRING' }, nom: { type: 'STRING' }, muscle: { type: 'STRING', enum: Object.keys(J.M) }, materiel: { type: 'STRING', enum: Object.keys(J.EQ) },
-      mesure: { type: 'STRING', enum: ['wr', 'bw', 'dur'] }, series: { type: 'INTEGER' }, reps: { type: 'STRING' }, repos: { type: 'INTEGER' } },
+      mesure: { type: 'STRING', enum: ['wr', 'bw', 'dur', 'car'] }, series: { type: 'INTEGER' }, reps: { type: 'STRING' }, repos: { type: 'INTEGER' } },
       required: ['id', 'nom', 'series', 'reps', 'repos'] } } },
     required: ['nom', 'exercices'] } } },
   required: ['nom', 'emoji', 'description', 'niveau', 'semaines', 'jours', 'progression', 'conseils', 'seances'] });
@@ -447,7 +447,7 @@ function fromAI(r) {
       if (!id && x.nom) {
         const f = ex.find(e => J.norm(e.name) === J.norm(x.nom));
         if (f) id = f.id;
-        else nw = { name: clip(x.nom, 40), muscle: x.muscle in J.M ? x.muscle : 'pecs', equip: x.materiel in J.EQ ? x.materiel : 'pdc', type: ['wr', 'bw', 'dur'].includes(x.mesure) ? x.mesure : 'bw' };
+        else nw = { name: clip(x.nom, 40), muscle: x.muscle in J.M ? x.muscle : 'pecs', equip: x.materiel in J.EQ ? x.materiel : 'pdc', type: ['wr', 'bw', 'dur', 'car'].includes(x.mesure) ? x.mesure : 'bw' };
       }
       if (!id && !(nw && nw.name)) return null;
       const rest = Math.round(+x.repos || 0);
@@ -462,7 +462,7 @@ function fromAI(r) {
 /* brouillon → format de réponse de l'IA (pour « Changer quelque chose » sur n'importe quel programme) */
 const toAI = d => ({ nom: d.name, emoji: d.e, description: d.desc, niveau: d.lvl, semaines: d.weeks, jours: normWd(d.wd, d.S.length).map(i => WD[i]), progression: d.prog, conseils: d.tips || [],
   seances: d.S.map(s => ({ nom: s.n, exercices: s.items.map(it => { const e = it.ex ? J.exById(it.ex) : null, x = e ? { name: e.name, muscle: e.muscle, equip: e.equip, type: e.type } : it.nw;
-    return { id: it.ex || '', nom: x.name, muscle: x.muscle, materiel: x.equip, mesure: x.type, series: it.sets, reps: it.reps, repos: it.rest || 90 }; }) })) });
+    return { id: it.ex || '', nom: x.name, muscle: x.muscle, materiel: x.equip, mesure: x.type, series: it.sets, reps: it.reps, repos: it.rest || 0 }; }) })) });
 let aiQ = '', fix = null;
 const EXQ = ['Programme poids du corps 3 jours pour débutant, sans matériel, 30 min', 'Je veux réussir mon premier muscle-up : j’ai une barre et des barres à dips',
   '4 séances à la salle pour prendre du muscle, surtout pecs et bras', '20 minutes par jour chez moi pour perdre du ventre'];

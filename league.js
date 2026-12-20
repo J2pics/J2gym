@@ -71,7 +71,7 @@ const ROW = [[0.01, 1], [3.125, 2], [3.571, 3], [3.846, 4], [4.167, 5], [4.545, 
 const VOL = [[1, 1], [45, 2], [90, 3], [150, 4], [225, 5], [300, 6]];                         /* minutes de cardio par semaine (4 sem.) */
 const STEPS = [[1000, 1], [5000, 2], [7500, 3], [10000, 4], [14000, 4.5]];                    /* pas par jour (14 j) */
 const REG = [[0.01, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]];                      /* jours actifs par semaine */
-const CARDIO_K = new Set(['course', 'velo', 'velo-app', 'natation', 'rameur', 'elliptique', 'foot', 'basket', 'raquette', 'combat', 'hiit', 'corde', 'danse', 'ski', 'rando']);
+const CARDIO_K = new Set(['course', 'velo', 'velo-app', 'natation', 'rameur', 'elliptique', 'foot', 'basket', 'raquette', 'combat', 'hiit', 'corde', 'danse', 'ski', 'rando', 'salle']);   /* salle : cardio noté dans une séance (vélo, escalier…) */
 const fDiv = (pts, f) => pts.map(([v, s]) => [v / f, s]);
 
 /* ---------- calcul ---------- */
@@ -261,7 +261,7 @@ function vRang() {
 }
 function musBlock(R) {
   if (!R.ex.length) return '';
-  return `<div class="sec"><span class="lb ink">Par muscle</span></div><div class="rk-mus">${Object.entries(J.M).map(([k, l]) => { const it = R.mus[k], sc = it ? it.sc : 0;
+  return `<div class="sec"><span class="lb ink">Par muscle</span></div><div class="rk-mus">${Object.entries(J.M).filter(([k]) => k !== 'cardio').map(([k, l]) => { const it = R.mus[k], sc = it ? it.sc : 0;
     return `<button class="tt${tierOf(sc)}" data-act="rkMus" data-m="${k}">${badge(sc, 'b-md')}<b>${l}</b><span>${TN[tierOf(sc)]}</span></button>`; }).join('')}</div>`;
 }
 let exAll = false;
@@ -514,7 +514,7 @@ function detailSheet(m) {
   const R = ranks(), l = MAST.find(x => x[0] === m)[1], sc = R.sc[m], t = tierOf(sc), L = R.I[m];
   const how = { f: 'Moyenne de tes 3 meilleurs exercices avec charge (1RM estimé). Tous les exercices comptent' + (bw() ? `, seuils ajustés à ton poids (${fk(bw())} kg)` : ' : note ton poids dans Corps pour des seuils à ta mesure') + (fem() ? ', barème femmes.' : '.'),
     p: 'Moyenne de tes 3 meilleurs exercices au poids du corps : répétitions d’affilée, lest ou figure tenue.',
-    c: 'Ta meilleure performance cardio : course, vélo, natation, rameur (avec la distance), minutes de cardio par semaine ou pas par jour.',
+    c: 'Ta meilleure performance cardio : course, vélo, natation, rameur (avec la distance), minutes de cardio par semaine ou pas par jour. Le cardio noté dans tes séances (tapis, rameur, vélo…) compte aussi.',
     r: 'Jours où tu t’es entraîné (séance de l’app ou sport de 20 min et plus) par semaine, sur les 8 dernières semaines.' }[m];
   const rows = L.map(it => `<${it.e ? `button data-act="nav" data-to="e/${it.id}"` : 'div'} class="rk-d">${badge(it.sc)}<div class="t"><b>${esc(it.name)}</b><span>${esc(it.vtxt)}${it.sub ? ' · ' + esc(it.sub) : ''}</span><small>${esc(nextTxt(it))}</small></div><span class="tn">${TN[tierOf(it.sc)]}</span></${it.e ? 'button' : 'div'}>`).join('');
   let more = '';

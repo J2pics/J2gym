@@ -376,6 +376,8 @@ function vMob(a, b) {
     h += tab === 'w' ? '<p class="mv-intro"><b>Avant la séance.</b> 5 minutes qui bougent tout le corps : moins de risques de blessure, plus de force dès la première série.</p>'
       : '<p class="mv-intro"><b>Après la séance</b> (ou le soir). Tiens chaque position en respirant : le minuteur te dit quand changer.</p>';
     h += `<div class="stack">${RT.filter(r => r.g === tab).map(rtCard).join('')}</div>`;
+    if (tab === 'w') h += `<div class="card mv-cardio"><b class="h2">Ou du cardio</b><p>5 à 10 min de tapis, vélo, rameur ou elliptique, à un rythme où tu peux encore parler. Il se note dans ta séance avec les réglages de la machine : vitesse, inclinaison, niveau…</p>
+      <button class="btn wide lt" data-act="carWu">${D().active && !D().active.editing ? 'Ajouter du cardio à ma séance' : 'Commencer ma séance par du cardio'}</button></div>`;
   }
   h += `<div class="card mv-basics"><b class="h2">Les bases</b><ul>${BASICS.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
   J.after(scan);
@@ -576,7 +578,8 @@ J.on('wkTop', () => {
   const rt = RTB[pickFor(a.items, 'w')];
   J.after(scan);
   return `<div class="card mv-wk">${fig(rt.sig)}<button class="t" data-act="mvGo" data-id="${rt.id}" data-from="wk"><span class="lb">Avant de commencer</span><b>Échauffe-toi · ${Math.max(1, Math.round(totalS(rt) / 60))} min</b><span>${esc(rt.n)}, guidé pas à pas</span></button>
-    <button class="mv-gb" data-act="mvGo" data-id="${rt.id}" data-from="wk" aria-label="Démarrer l’échauffement">${PLAY}</button><button class="icb mv-x" data-act="mvNoWu" aria-label="Pas maintenant">${ic('x')}</button></div>`;
+    <button class="mv-gb" data-act="mvGo" data-id="${rt.id}" data-from="wk" aria-label="Démarrer l’échauffement">${PLAY}</button><button class="icb mv-x" data-act="mvNoWu" aria-label="Pas maintenant">${ic('x')}</button></div>
+    <button class="mv-carb" data-act="carWu">Ou du cardio pour t’échauffer : tapis, vélo, rameur… ›</button>`;
 });
 J.on('sessionTop', id => {
   const d = D(), s = d.sessions.find(x => x.id === id); if (!s || d.active) return '';

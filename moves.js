@@ -3,7 +3,8 @@
    - pas : distance (une foulée ≈ 41,4 % de la taille) × 0,8 kcal par kg et par km = dépense totale de la marche
      (≈ 0,04 kcal par pas à 70 kg ; 10 000 pas ≈ 450 kcal à 75 kg / 1,80 m). Une journée calme compte au moins 4 000 pas ;
      les pas des marches / courses notées sont retirés (déjà comptés dans le sport) ;
-   - sport : MET × poids × heures (Compendium des activités physiques, 2024) ; séances de l'app : 5 MET (muscu normale) ;
+   - sport : MET × poids × heures (Compendium des activités physiques, 2024) ; séances de l'app : 5 MET (muscu normale),
+     sauf les blocs de cardio notés (tapis, vélo, rameur…), comptés selon la machine et ses réglages (cardio.js) ;
    - digestion (effet thermique des aliments) : 10 % du reste.
    Repères : 4 000 pas sans sport ≈ métabolisme × 1,2 (« sédentaire ») ; 10 000 pas + 1 h de muscu ≈ × 1,55 (« actif »).
    db.moves['AAAA-MM-JJ'] = { steps, acts: [{ id, k, min, km, int, t }] } ; tout est recalculé avec le poids actuel. */
@@ -84,8 +85,10 @@ function actLine(a) {
 function dayBurn(k) {
   const m = D().moves[k] || {}, w = kgNow();
   const acts = (m.acts || []).map(a => ({ ...a, kcal: actKcal(a, w) }));
-  const sess = D().sessions.filter(s => s.end && N().dkey(s.start) === k).map(s => { const min = Math.round((s.end - s.start) / 6e4); return { id: s.id, name: s.name, min, kcal: Math.round(SESS_MET * w * min / 60) }; }).filter(s => s.min >= 5);
-  const walk = acts.reduce((n, a) => n + (A_BY[a.k] ? A_BY[a.k][5] : 0) * (a.min || 0), 0);
+  const SS = D().sessions.filter(s => s.end && N().dkey(s.start) === k);
+  const sess = SS.map(s => { const min = Math.round((s.end - s.start) / 6e4), b = J.sessBurn ? J.sessBurn(s, w) : null; return { id: s.id, name: s.name, min, kcal: Math.round(b ? b.kcal : SESS_MET * w * min / 60), car: b ? Math.round(b.cs / 60) : 0 }; }).filter(s => s.min >= 5 || s.car > 0);
+  /* pas des marches / courses notées et du tapis de course (le téléphone en poche les a comptés) */
+  const walk = acts.reduce((n, a) => n + (A_BY[a.k] ? A_BY[a.k][5] : 0) * (a.min || 0), 0) + SS.reduce((n, s) => n + (J.carSteps ? J.carSteps(s) : 0), 0);
   const steps = m.steps || 0, own = Math.max(0, steps - walk), calm = own < STEP_MIN, counted = calm ? STEP_MIN : own;
   const neat = stepKcal(counted, w), sport = acts.reduce((n, a) => n + a.kcal, 0) + sess.reduce((n, s) => n + s.kcal, 0);
   const b = N().bmr(), bmr = b ? Math.round(b) : 0;
@@ -93,10 +96,11 @@ function dayBurn(k) {
   const calmTotal = bmr ? Math.round((bmr + stepKcal(STEP_MIN, w)) * (1 + TEF)) : 0;
   return { steps, walk, own, counted, calm, km: stepKm(counted), neat, ownKcal: stepKcal(own, w), sport, acts, sess, bmr, tef, total, calmTotal, extra: total ? Math.max(0, total - calmTotal) : 0 };
 }
-/* toutes les activités notées (pour les rangs cardio) */
+/* toutes les activités notées (pour les rangs cardio), avec le cardio fait pendant les séances (tapis, rameur…) */
 function allActs() {
   const out = [];
   for (const [day, m] of Object.entries(D().moves)) for (const a of (m && m.acts) || []) out.push({ ...a, day });
+  if (J.cardioActs) for (const s of D().sessions) out.push(...J.cardioActs(s));
   return out;
 }
 function stepDays(n = 14) {
@@ -158,7 +162,7 @@ function vDep(k) {
   /* activités */
   h += `<div class="sec"><span class="lb ink">Sport</span><button class="lk" data-act="actAdd" data-d="${day}">+ Activité</button></div>`;
   h += B.acts.length || B.sess.length ? `<div class="card dl2">${B.acts.map(a => { const A = A_BY[a.k] || A_BY.autre; return `<button class="drow" data-act="actEdit" data-d="${day}" data-id="${a.id}"><span class="em">${A[2]}</span><span class="t"><b>${esc(A[1])}</b><span>${esc(actLine(a))}</span></span><span class="k">+${fk(a.kcal)}</span></button>`; }).join('')}
-    ${B.sess.map(s => `<button class="drow" data-act="nav" data-to="s/${s.id}"><span class="em">🏋️</span><span class="t"><b>${esc(s.name)}</b><span>Séance de l’app · ${J.dur(s.min * 60)}</span></span><span class="k">+${fk(s.kcal)}</span></button>`).join('')}</div>`
+    ${B.sess.map(s => `<button class="drow" data-act="nav" data-to="s/${s.id}"><span class="em">🏋️</span><span class="t"><b>${esc(s.name)}</b><span>Séance de l’app · ${J.dur(s.min * 60)}${s.car ? ` · dont ${s.car} min de cardio` : ''}</span></span><span class="k">+${fk(s.kcal)}</span></button>`).join('')}</div>`
     : `<button class="card empty dadd" data-act="actAdd" data-d="${day}"><b>Rien de noté</b>Foot, course, vélo, natation… ajoute ce que tu as fait.</button>`;
   h += `<p class="src">Estimations pour ${fk(kgNow())} kg et ${fk(Math.round(heightM() * 100))} cm. Métabolisme de base : Mifflin-St Jeor. Pas : une foulée ≈ 41 % de ta taille, 0,8 kcal par kg et par km (10 000 pas ≈ ${fk(stepKcal(10000))} kcal pour toi) ; au moins 4 000 pas comptés, sans ceux des marches et courses notées. Sport : MET du Compendium des activités physiques × ton poids × la durée (séances de l’app : 5 MET). Digestion : 10 %. Vérifie avec ton poids sur 2 à 3 semaines.</p>`;
   return h;
