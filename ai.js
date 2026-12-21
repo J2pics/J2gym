@@ -9,9 +9,10 @@ const $ = s => document.querySelector(s);
 const D = () => J.db;
 const N = () => J.nutr;
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
-/* modèles du niveau gratuit (déc. 2026), du plus adapté au plus léger. Les 2.5 en dernier recours :
-   Google ne les ouvre plus aux nouveaux comptes (une clé neuve y reste bloquée ou très lente). */
-const MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+/* modèles du niveau gratuit (fin déc. 2026), du plus adapté au plus léger : Gemini Helium (la nouvelle génération, gratuite),
+   puis 3.8 Flash (génération précédente). Les 2.5 en dernier recours : Google ne les ouvre plus aux nouveaux comptes
+   (une clé neuve y reste bloquée ou très lente). Neon et Carbon sont payants. */
+const MODELS = ['gemini-helium', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
 /* réflexion courte = réponse rapide (les « lite » réfléchissent déjà au minimum) */
 const noThink = new Set();
 const thinkCfg = m => noThink.has(m) ? null : /^gemini-2\.5-flash$/.test(m) ? { thinkingBudget: 0 } : /lite|^gemini-[12]\./.test(m) ? null : { thinkingLevel: 'low' };
@@ -31,12 +32,16 @@ const MSG = {
   busy: 'Les serveurs de Google sont surchargés : réessaie dans un instant.',
   region: 'Gemini n’est pas disponible depuis ce pays ou ce réseau.',
   net: 'Pas de connexion internet.',
+  netg: 'La connexion avec Google a échoué : vérifie ton réseau et réessaie.',
   timeout: 'Google ne répond pas : réessaie dans un instant.',
   empty: 'L’IA n’a rien répondu : reformule ta demande.',
+  bad: 'L’IA a envoyé une réponse incomplète : réessaie.',
+  bg: 'La réponse a été coupée quand l’app est passée en arrière-plan : réessaie en restant sur l’app.',
   nomeal: 'Je ne vois pas de repas : reprends la photo de plus près, ou décris ce que tu manges.',
   cancel: 'Arrêté.'
 };
-const errText = e => e instanceof AIErr && MSG[e.code] ? MSG[e.code] : 'Erreur de l’IA : ' + (e && e.message || e);
+const errText = e => e instanceof AIErr && e.code === 'net' && navigator.onLine !== false ? MSG.netg   /* en ligne : c'est la connexion à Google qui a lâché */
+  : e instanceof AIErr && MSG[e.code] ? MSG[e.code] : 'Erreur de l’IA : ' + (e && e.message || e);
 /* Google réserve Gemini aux 18 ans et plus : l'IA ne s'active que si le profil indique 18 ans ou plus */
 const ageKnown = () => N().ageNow() != null;
 const adult = () => { const a = N().ageNow(); return a != null && a >= 18; };
@@ -108,7 +113,7 @@ async function call(model, body, key, o = {}) {
 function parseJSON(t) {
   const s = t.replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   try { return JSON.parse(s); } catch (e) { const m = s.match(/[{[][\s\S]*[}\]]/); if (m) { try { return JSON.parse(m[0]); } catch (e2) { /* plus bas */ } } }
-  throw new AIErr('http', 'réponse illisible, réessaie');
+  throw new AIErr('bad', 'réponse illisible');
 }
 /* ordre d'essai : le dernier modèle qui a marché, puis la liste (sans ceux que la clé n'a pas) */
 function modelOrder(ai) {
@@ -122,7 +127,7 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
   const base = { contents: [...history, { role: 'user', parts }] };
   if (system) base.systemInstruction = { parts: [{ text: system }] };
   const order = modelOrder(ai), t0 = Date.now();
-  let last = null, slow = 0;
+  let last = null, slow = 0, odd = 0;
   for (let i = 0; i < order.length; i++) {
     const m = order[i], gc = {};
     if (schema) { gc.responseMimeType = 'application/json'; gc.responseSchema = schema; }
@@ -130,8 +135,9 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
     const body = Object.keys(gc).length ? { ...base, generationConfig: gc } : base;
     try {
       const t = await call(m, body, ai.key, { onText: schema ? null : onText, signal, wait: slow ? 25000 : wait });
+      const out = schema ? parseJSON(t) : t;   /* JSON coupé ou illisible : on essaie un autre modèle (plus bas) */
       if (ai.model !== m) { ai.model = m; J.save(); }
-      return schema ? parseJSON(t) : t;
+      return out;
     } catch (e) {
       last = e;
       if (e.partial || e.code === 'cancel') throw e;
@@ -143,6 +149,7 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
         if (onStatus) onStatus('Google met du temps : j’essaie un modèle plus rapide…');
         continue;
       }
+      if ((e.code === 'bad' || e.code === 'empty') && ++odd <= 1 && Date.now() - t0 < 70000) { if (onStatus) onStatus('Réponse incomplète : je réessaie…'); continue; }   /* une fois, avec le modèle suivant */
       if (['model', 'quota', 'busy', 'think'].includes(e.code)) { if (onStatus && e.code !== 'model') onStatus(e.code === 'quota' ? 'Limite atteinte sur ce modèle : j’en essaie un autre…' : 'Google est surchargé : j’essaie un autre modèle…'); continue; }
       throw e;
     }
@@ -373,6 +380,7 @@ function context() {
     objectifs_par_jour: n.targets(), mange_aujourdhui: n.todayTotals(), moyenne_7_jours: n.weekAvg(),
     pesees: db.weights.slice(-10).map(w => new Date(w.t).toISOString().slice(0, 10) + ' : ' + w.kg + ' kg'),
     seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', ')),
+    ...(db.mob && Array.isArray(db.mob.log) && db.mob.log.length && J.mob ? { echauffements_etirements_recents: db.mob.log.slice(-6).map(x => { const r = J.mob.RT.find(y => y.id === x.id); return new Date(x.t).toISOString().slice(0, 10) + ' : ' + (r ? (r.g === 'w' ? 'échauffement ' : 'étirements ') + r.n : x.id) + ' (' + Math.max(1, Math.round(x.s / 60)) + ' min)'; }) } : {}),
     ...movesCtx(), ...ranksCtx(), ...planCtx()
   };
 }
@@ -452,7 +460,7 @@ function vCoach() {
         : ageKnown() ? `<p class="dim">${AGE_TXT} Tout le reste de l’app marche sans elle.</p>`
         : `<p class="dim">${AGE_TXT} Indique ton âge dans ton profil pour l’activer.</p><button class="btn wide" data-act="nav" data-to="profil">Mon profil</button>`}</div>`;
   }
-  const lastErr = !busy && msgs.length && msgs[msgs.length - 1].err ? msgs[msgs.length - 1] : null;
+  const lastErr = !busy && msgs.length && (msgs[msgs.length - 1].err || msgs[msgs.length - 1].cut) ? msgs[msgs.length - 1] : null;
   h += `<div class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}">${m.role === 'user' ? esc(m.text).replace(/\n/g, '<br>') : md(m.text)}${m === lastErr ? `<div class="mact"><button class="chip" data-act="cRetry">Réessayer</button>${['badkey', 'blocked', 'nomodel'].includes(m.code) ? '<button class="chip" data-act="aiSetup">Réglages IA</button>' : ''}</div>` : ''}</div>`).join('')
     : `<div class="msg a"><p>Salut ! Je vois ton profil, ta phase, tes repas et tes dernières séances. Qu’est-ce que je peux faire pour toi ?</p></div>`}
     ${busy ? liveHTML() : ''}</div>`;
@@ -479,17 +487,20 @@ async function send(text) {
   busy = true; live = { text: '', t0: Date.now(), status: '', ctl: new AbortController() };
   J.save(); J.render();
   const tk = setInterval(liveUpd, 1000);
+  let hid = false; const onVis = () => { if (document.hidden) hid = true; };   /* iPhone : l'app en arrière-plan coupe la connexion */
+  document.addEventListener('visibilitychange', onVis);
   let ans = null, err = null;
   try {
     ans = await gemini({ system: COACH + '\n\nDonnées de l’utilisateur (JSON) :\n' + JSON.stringify(context()), history: hist, parts: [{ text }], signal: live.ctl.signal,
       onText: t => { if (live) { live.text = t; live.status = ''; liveUpd(); } }, onStatus: t => { if (live) { live.status = t; liveUpd(); } } });
   } catch (e) { err = e; }
-  clearInterval(tk);
+  clearInterval(tk); document.removeEventListener('visibilitychange', onVis);
+  if (err && hid && ['net', 'timeout'].includes(err.code)) err.code = 'bg';
   const part = (err && err.partial) || (live && live.text) || '';
   busy = false; live = null;
   if (ans) db.coach.push({ role: 'model', text: ans, t: Date.now() });
   else if (err && err.code === 'cancel') { if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse arrêtée)*', t: Date.now() }); }
-  else if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse coupée : ' + errText(err) + ')*', t: Date.now() });
+  else if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse coupée' + ' : ' + ({ bg: 'l’app est passée en arrière-plan', net: 'connexion coupée', timeout: 'Google ne répondait plus' }[err && err.code] || errText(err)) + ')*', t: Date.now(), cut: true });
   else db.coach.push({ role: 'model', text: errText(err), t: Date.now(), err: true, code: err && err.code });
   if (db.coach.length > 80) db.coach.splice(0, db.coach.length - 80);
   J.save(); if (J.route[0] === 'coach') J.render();
@@ -703,7 +714,7 @@ Object.assign(J.A, {
   gdTry: el => { const to = el.dataset.to; J.closeSheet(); if (to === 'meal') { J.go('nut'); setTimeout(openMealAI, 60); } else J.go('coach'); },
   cSend: () => { const i = $('#cin'); if (!i || busy) return; const v = i.value; i.value = ''; i.style.height = ''; send(v); },
   cStop: () => { if (live) live.ctl.abort(); },
-  cRetry: () => { const c = D().coach; if (busy || !c.length) return; if (c[c.length - 1].err) c.pop(); const u = c.length && c[c.length - 1].role === 'user' ? c.pop() : null; if (u) send(u.text); else J.render(); },
+  cRetry: () => { const c = D().coach; if (busy || !c.length) return; if (c[c.length - 1].err || c[c.length - 1].cut) c.pop(); const u = c.length && c[c.length - 1].role === 'user' ? c.pop() : null; if (u) send(u.text); else J.render(); },
   cSugg: el => send(el.textContent),
   cClear: async () => { if (!await J.ask('Effacer la conversation ?', '', 'Effacer', true)) return; D().coach = []; J.save(true); J.render(); },
   fAI: () => openMealAI(),

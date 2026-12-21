@@ -21,7 +21,7 @@ const LET = 'ABCDEFGHIJ';
 const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 const pl = (n, one, many) => n + ' ' + (n > 1 ? many : one);
 const rl = s => (s >= 60 ? Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + String(s % 60).padStart(2, '0') : '') : s + ' s');
-const rr = it => it.rest > 0 ? it.rest : it.ex && J.restOf ? J.restOf({ ex: it.ex }) : 0;   /* repos montré : celui de la séance, sinon celui de l'exercice ou des Réglages */
+const rr = it => it.rest > 0 ? it.rest : it.ex && J.restOf ? J.restOf({ ex: it.ex }) : it.nw && J.defRest ? J.defRest({ equip: it.nw.equip, type: it.nw.type }) : 0;   /* exercice « nouveau » : repos par défaut de son type */   /* repos montré : celui de la séance, sinon celui de l'exercice ou des Réglages */
 const emoji1 = s => { const m = String(s || '').match(/\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*/u); return m ? m[0] : ''; };
 const aiOk = () => !!(J.ai && J.ai.offer());
 const shareOk = () => { const a = J.nutr && J.nutr.ageNow ? J.nutr.ageNow() : null; return a == null || a >= 15; };   /* partage en ligne : 15 ans et plus */

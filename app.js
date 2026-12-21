@@ -62,7 +62,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '29';
+const APP_V = '30';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -540,6 +540,7 @@ function vWorkout() {
   nxs = null;
   if (!ed) for (let i = 0; i < a.items.length && !nxs; i++) { const j = a.items[i].sets.findIndex(s => !s.done); if (j >= 0) nxs = { ii: i, si: j }; }
   const done = a.items.reduce((n, it) => n + it.sets.filter(s => s.done).length, 0), tot = a.items.reduce((n, it) => n + it.sets.length, 0);
+  const onlyCar = a.items.length > 0 && a.items.every(it => isCar(exById(it.ex)));   /* que du cardio : des blocs, pas des séries */
   return `
   <div class="wkh" id="wkh">
     <button class="icb" data-act="nav" data-to="home" aria-label="Réduire la séance">${ic('down')}</button>
@@ -548,7 +549,7 @@ function vWorkout() {
   </div>
   ${hook('tip', 'wk3')}
   ${ed ? '' : hook('wkTop')}
-  <div class="lrow wkl"><span class="lb">${ed ? 'Modification' : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} séries</span></div>
+  <div class="lrow wkl"><span class="lb">${ed ? 'Modification' : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} ${onlyCar ? 'blocs' : 'séries'}</span></div>
   ${a.items.map(excCard).join('') || '<div class="card empty"><b>Séance vide</b>Ajoute ton premier exercice.</div>'}
   <div class="wk-end">
     <button class="btn wide" data-act="addEx">Ajouter des exercices</button>
@@ -605,7 +606,7 @@ function toggleSet(ii, si) {
   if (!a.editing) { if (last) db.timer = null; else startRest(st.t === 'w' ? Math.min(R, WARM_REST) : R, it.ex, si, st.t === 'w'); }
   save(true); closePad(); render();
   if (now === si && before !== si) toast(`Record · ${e.name} · ${isCar(e) ? CAR.recTxt(st) : setTxt(st, e)}`, 'gold');
-  else if (last && !a.editing) toast('Toutes les séries sont faites 💪', '', { label: 'Terminer', fn: () => A.finish() });
+  else if (last && !a.editing) toast(a.items.every(x => isCar(exById(x.ex))) ? 'Tout est fait 💪' : 'Toutes les séries sont faites 💪', '', { label: 'Terminer', fn: () => A.finish() });
 }
 
 /* ---------- pavé de saisie : UNE question à la fois (le poids, puis les reps), grosses touches, sans clavier système.

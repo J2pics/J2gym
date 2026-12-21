@@ -232,6 +232,17 @@ const circle = [...Array(9)].map((_, i) => st({ a: [i * 90, i * 90], b: [i * 90 
 const hipC = [...Array(8)].map((_, i) => { const a = i * 45 * RAD; return fs({ x: 100 + 9 * Math.cos(a), y: Y0 + 4 + 2.5 * Math.sin(a), t: 180 + 7 * Math.cos(a), ik: { l: [119, AY], r: [81, AY], a: ['hl', 6, 6], b: ['hr', -6, 6] } }); });
 const SHUF = [[54, 90], [76, 90], [76, 112], [98, 112], [98, 134], [98, 112], [76, 112], [76, 90]].map(([r, l]) => fs({ x: (r + l) / 2, y: Y0 + 9, a: [26, 16], b: [26, 16], ik: { l: [l, AY], r: [r, AY] } }));
 const twist = d => fs({ y: Y0 + 1, sw: d ? 0.42 : 1, ik: { l: [113, AY], r: [87, AY], a: [100 + d * 30, 84], b: [100 + d * 24, 87] } });
+/* v30 : nouveaux mouvements */
+const CHEST = ['n', 2, -16], CHEST2 = ['n', -2, -16];   /* mains jointes devant la poitrine (vue de face) */
+const latL = (x, y, o = {}) => fs({ x, y, ...o, ik: { l: [142, AY], r: [58, AY], a: CHEST, b: CHEST2, ...(o.ik || {}) } });   /* fente latérale : pieds à 58 et 142 */
+const climb = (near, mid) => { const p = plank(23.7, 147); return { ...p, [near ? 'l' : 'r']: mid ? [-5, -110, -20] : [62, -78, 10] }; };   /* mountain climbers : un genou sous la poitrine (mid : à mi-chemin, pied levé pour ne pas traverser le sol) */
+/* chenille : pieds fixes (52), mains qui avancent pas à pas jusqu'à la planche */
+const chen = (x, y, t, h, ha, hb) => { const g = Math.atan2(52 - x, AY - y) / RAD; return st({ x, y, t, h, l: [g, g, 90], r: [g, g, 90], ik: { l: [52, AY], r: [52, AY], a: [ha, AY], b: [hb, AY] } }); };   /* jambes déjà orientées vers les pieds : les transitions ne passent pas sous le sol */
+const chenP = () => { const p = plank(23.7, 159); return { ...p, x: p.x + 12, ik: { a: [159, AY], b: [156, AY] } }; };   /* planche, chevilles à 52 */
+const BD0 = { x: 88, y: 146, t: 110, h: 0, l: [0, -90, -90], r: [0, -90, -90] };   /* à quatre pattes (genoux à 88, mains à 131) */
+const DB0 = { t: -90, h: -11, a: [180, 180], b: [178, 178], l: [180, 90, 180], r: [178, 88, 178] };   /* dead bug : bras au plafond, jambes à 90° */
+const GUARD = { a: [28, 160], b: [22, 156] }, BOXF = { l: [114, AY], r: [86, AY] };
+const LIE = { t: -90, h: -11, a: [88, 90], b: [88, 91] };   /* allongé sur le dos, tête à gauche */
 const MV = {
   marche: { n: 'Montées de genoux', g: 'w', d: 40, rep: 1, z: ['qu gl', 'ca ab'], c: 'Monte un genou à hauteur de hanche, puis l’autre, sur place.|Balance les bras comme pour courir.|Reste sur l’avant des pieds, rythme tranquille au début puis plus vif.', x: 'Te pencher en arrière ou taper fort des talons.',
     v: 's', P: [st({ l: [80, 6, 70], a: [-32, 58], b: [42, 128], t: 178 }), st({ a: [10, 96], b: [10, 96] }), st({ r: [80, 6, 70], a: [42, 128], b: [-32, 58], t: 178 })], S: [[0, 260], [1, 240], [2, 260], [1, 240]] },
@@ -303,21 +314,98 @@ const MV = {
   st_cou: { n: 'Cou (inclinaison)', g: 's', d: 15, uni: 1, z: ['ne tp', ''], c: 'Assis ou debout, épaules basses.|Penche doucement la tête sur le côté, oreille vers l’épaule.|Ta main peut poser un léger poids sur la tête, sans tirer.', x: 'Tirer sur la tête ou monter l’épaule.',
     v: 'f', P: [fs({}), fs({ h: -24, b: [11, 7], ik: { a: ['hd', -7, 5] } }), fs({ h: -29, b: [12, 8], ik: { a: ['hd', -7, 5] } })], S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
   st_pince: { n: 'Pince assise', g: 's', d: 30, mat: 1, hi: ['l1'], z: ['ha', 'lb ca'], c: 'Assis, jambes tendues devant toi, pointes de pieds vers le haut.|Grandis-toi, puis penche le buste vers tes pieds, dos long.|Pose les mains où tu peux (genoux, tibias) et respire.', x: 'Arrondir le dos pour toucher les pieds à tout prix.',
-    v: 's', P: [st({ x: 66, y: FL - 9, l: [90, 90, 170], r: [90, 90, 170], a: [12, 30], b: [8, 26] }), st({ x: 66, y: FL - 9, t: 116, c: 5, h: -8, l: [90, 90, 170], r: [90, 90, 170], ik: { a: [128, 172], b: [126, 173] } }), st({ x: 66, y: FL - 9, t: 110, c: 6, h: -10, l: [90, 90, 170], r: [90, 90, 170], ik: { a: [132, 174], b: [130, 175] } })], S: [[0, 600], [1, 1400], [2, 1800], [1, 1000], [0, 1300]], hold: [1, 2] }
+    v: 's', P: [st({ x: 66, y: FL - 9, l: [90, 90, 170], r: [90, 90, 170], a: [12, 30], b: [8, 26] }), st({ x: 66, y: FL - 9, t: 116, c: 5, h: -8, l: [90, 90, 170], r: [90, 90, 170], ik: { a: [128, 172], b: [126, 173] } }), st({ x: 66, y: FL - 9, t: 110, c: 6, h: -10, l: [90, 90, 170], r: [90, 90, 170], ik: { a: [132, 174], b: [130, 175] } })], S: [[0, 600], [1, 1400], [2, 1800], [1, 1000], [0, 1300]], hold: [1, 2] },
+  /* ---- v30 : échauffement ---- */
+  fente_lat: { n: 'Fentes latérales', g: 'w', d: 40, rep: 1.8, z: ['qu gl ad', 'ha'], c: 'Pieds très écartés, pointes un peu ouvertes, mains devant la poitrine.|Plie une jambe en poussant les fesses en arrière, l’autre reste tendue.|Reviens au centre et descends de l’autre côté.', x: 'Laisser le genou plié rentrer vers l’intérieur ou le talon décoller.',
+    v: 'f', P: [latL(100, 120), latL(114, 130), latL(86, 130)], S: [[0, 300], [1, 700], [1, 300], [0, 600], [2, 700], [2, 300], [0, 600]] },
+  fente_arr: { n: 'Fentes arrière', g: 'w', d: 40, rep: 4.6, z: ['qu gl', 'ha ad'], c: 'Debout, mains sur les hanches.|Recule une jambe d’un grand pas et descends : le genou arrière frôle le sol.|Pousse sur le pied avant pour revenir, puis change de jambe.', x: 'Le genou avant qui part loin devant les orteils : recule assez loin.',
+    v: 's', P: [
+      st({ x: 108, ik: { l: [108, AY], r: [108, AY], a: HIP, b: HIP } }),
+      st({ x: 106, y: Y0 + 2, r: [0, 0, 20], ik: { l: [108, AY], r: [88, AY - 12], a: HIP, b: HIP } }),
+      st({ x: 90, y: Y0 + 14, r: [0, 0, 40], ik: { l: [108, AY], r: [42, AY - 3], a: HIP, b: HIP } }),
+      st({ x: 73, y: 142, t: 177, r: [0, 0, 40], ik: { l: [108, AY], r: [42, AY - 3], a: HIP, b: HIP } }),
+      st({ x: 106, y: Y0 + 2, l: [0, 0, 20], ik: { r: [108, AY], l: [88, AY - 12], a: HIP, b: HIP } }),
+      st({ x: 90, y: Y0 + 14, l: [0, 0, 40], ik: { r: [108, AY], l: [42, AY - 3], a: HIP, b: HIP } }),
+      st({ x: 73, y: 142, t: 177, l: [0, 0, 40], ik: { r: [108, AY], l: [42, AY - 3], a: HIP, b: HIP } })],
+    S: [[0, 250], [1, 280], [2, 300], [3, 420], [3, 180], [2, 380], [1, 250], [0, 280], [4, 280], [5, 300], [6, 420], [6, 180], [5, 380], [4, 250], [0, 280]] },
+  climber: { n: 'Mountain climbers', g: 'w', d: 30, rep: 0.6, mat: 1, z: ['ab qu', 'fd ch gl'], c: 'En planche, mains sous les épaules, bras tendus.|Ramène un genou vers la poitrine, puis l’autre, comme si tu courais.|Fesses basses, dos plat ; doucement au début.', x: 'Lever les fesses ou laisser le dos se creuser.',
+    v: 's', P: [plank(23.7, 147), climb(1), climb(0), climb(1, 1), climb(0, 1)], S: [[3, 140], [1, 160], [3, 140], [0, 160], [4, 140], [2, 160], [4, 140], [0, 160]] },
+  chenille: { n: 'Chenille (marche des mains)', g: 'w', d: 40, rep: 7.6, mat: 1, z: ['ha ab', 'ch fd ca lb'], c: 'Debout, penche-toi et pose les mains au sol devant tes pieds (plie les genoux si besoin).|Avance les mains une par une jusqu’à la planche.|Reviens en marchant avec les mains, puis redresse-toi doucement.', x: 'Laisser le dos se creuser en planche : serre le ventre.',
+    v: 's', P: [st({ x: 52, ik: { l: [52, AY], r: [52, AY] } }), chen(48, 112, 44, -10, 90, 87), chen(51, 111, 48, -10, 112, 87), chen(56, 112, 52, -8, 112, 109), chen(66, 114, 58, -8, 140, 109), chen(80, 120, 72, -4, 140, 137), chen(96, 132, 90, 0, 159, 137), chenP()],
+    S: [[0, 400], [1, 900], [2, 380], [3, 380], [4, 380], [5, 380], [6, 380], [7, 450], [7, 500], [6, 380], [5, 380], [4, 380], [3, 380], [2, 380], [1, 380], [0, 900]] },
+  birddog: { n: 'Bras-jambe opposés', g: 'w', d: 40, rep: 2.8, mat: 1, z: ['lb gl', 'ab bd'], c: 'À quatre pattes, mains sous les épaules, genoux sous les hanches.|Tends un bras devant toi et la jambe opposée derrière, à l’horizontale.|Tiens 2 secondes, reviens, puis change de côté.', x: 'Cambrer le dos ou lever la jambe trop haut.',
+    v: 's', P: [st({ ...BD0, ik: { l: [53, AY], r: [51, AY], a: [131, AY], b: [128, AY] } }),
+      st({ ...BD0, t: 106, a: [96, 96], r: [-92, -92, -2], ik: { l: [53, AY], b: [128, AY] } }),
+      st({ ...BD0, t: 106, b: [96, 96], l: [-92, -92, -2], ik: { r: [51, AY], a: [131, AY] } })],
+    S: [[0, 500], [1, 900], [1, 800], [0, 800], [2, 900], [2, 800], [0, 800]] },
+  deadbug: { n: 'Dead bug (insecte)', g: 'w', d: 40, rep: 2.6, mat: 1, z: ['ab', 'ob qu'], c: 'Allongé sur le dos, bras tendus vers le plafond, genoux pliés à 90° au-dessus des hanches.|Descends un bras derrière la tête et tends la jambe opposée, sans toucher le sol.|Reviens et change de côté : le bas du dos reste collé au sol.', x: 'Le bas du dos qui se décolle : descends moins bas.',
+    v: 's', pin: ['n', 78, FL - 6.5], P: [st(DB0), st({ ...DB0, a: [260, 260], r: [96, 96, 186] }), st({ ...DB0, b: [260, 260], l: [96, 96, 186] })],   /* 260 (pas -100) : le bras passe par le haut */
+    S: [[0, 500], [1, 1000], [1, 500], [0, 900], [2, 1000], [2, 500], [0, 900]] },
+  boxe: { n: 'Boxe dans le vide', g: 'w', d: 30, rep: 0.4, z: ['bd ch', 'tr ab ca'], c: 'Pieds décalés, genoux souples, poings devant le menton.|Lance un poing droit devant toi, puis l’autre, en tournant un peu les épaules.|Reviens toujours en garde, sur l’avant des pieds.', x: 'Bloquer le coude d’un coup sec : garde-le un peu souple.',
+    v: 's', P: [st({ y: Y0 + 3, t: 178, ...GUARD, ik: BOXF }), st({ y: Y0 + 1, t: 176, a: [90, 90], b: GUARD.b, ik: BOXF }), st({ y: Y0 + 1, t: 172, a: GUARD.a, b: [90, 90], ik: BOXF })],
+    S: [[0, 200], [1, 150], [0, 220], [2, 150]] },
+  ytw: { n: 'Bras en Y, T, W', g: 'w', d: 30, rep: 4.7, z: ['bd ub tp', 'fd'], c: 'Debout, genoux souples, ventre serré.|Monte les bras en Y, ouvre-les en T, puis plie les coudes en W.|Serre les omoplates à chaque position, sans hausser les épaules.', x: 'Cambrer le dos pour monter les bras plus haut.',
+    v: 'f', P: [fs({}), fs({ a: [150, 152], b: [150, 152] }), fs({ a: [92, 92], b: [92, 92] }), fs({ a: [52, 162], b: [52, 162] })],
+    S: [[0, 400], [1, 700], [1, 600], [2, 600], [2, 600], [3, 600], [3, 600], [0, 600]] },
+  portail: { n: 'Ouverture de hanche', g: 'w', d: 25, uni: 1, rep: 2.4, z: ['ad gl', 'ab'], c: 'Debout sur une jambe, mains sur les hanches (ou une main sur un mur).|Monte le genou devant toi, puis ouvre-le sur le côté comme une porte.|Redescends doucement et recommence.', x: 'Pencher tout le buste : le mouvement vient de la hanche.',
+    v: 'f', pin: ['ra', 92, AY], P: [fs({ r: [2, 2, 90], l: [3, 3, 90], ik: { a: ['hl', 6, 6], b: ['hr', -6, 6] } }), fs({ t: 184, r: [2, 2, 90], l: [82, 2, 90], ik: { a: ['hl', 6, 6], b: ['hr', -6, 6] } })],
+    S: [[0, 500], [1, 800], [1, 400], [0, 700]] },
+  /* ---- v30 : étirements ---- */
+  st_adduct: { n: 'Adducteurs (fente latérale)', g: 's', d: 25, uni: 1, hi: ['r1'], z: ['ad', 'ha gl'], c: 'Pieds très écartés, pointes un peu ouvertes.|Plie une jambe et descends sur le côté : l’autre reste tendue.|Tu sens l’intérieur de la cuisse tendue : tiens et respire.', x: 'Laisser le genou plié rentrer vers l’intérieur.',
+    v: 'f', P: [latL(100, 120), latL(116, 132), latL(118, 136)], S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
+  st_chien: { n: 'Chien tête en bas', g: 's', d: 30, mat: 1, hi: ['l1', 'l2'], z: ['ha ca', 'bd ub lb'], c: 'À quatre pattes, orteils repliés, mains un peu devant les épaules.|Pousse le bassin vers le haut et l’arrière : ton corps fait un V à l’envers.|Talons vers le sol, tête entre les bras ; plie un peu les genoux si ça tire trop.', x: 'Arrondir le dos pour poser les talons à tout prix.',
+    v: 's', P: [st({ x: 90, y: 146, t: 105, h: 0, l: [0, -90, 40], r: [0, -90, 40], ik: { l: [56, 176], r: [54, 176], a: [150, AY], b: [147, AY] } }),
+      st({ x: 78, y: 115, t: 47, h: 0, l: [0, 0, 90], r: [0, 0, 90], ik: { l: [56, AY], r: [54, AY], a: [150, AY], b: [147, AY] } }),
+      st({ x: 76, y: 113, t: 44, h: 2, l: [0, 0, 90], r: [0, 0, 90], ik: { l: [56, AY], r: [54, AY], a: [150, AY], b: [147, AY] } })],
+    S: [[0, 600], [1, 1400], [2, 1800], [1, 1000], [0, 1300]], hold: [1, 2] },
+  st_squat: { n: 'Squat profond (accroupi)', g: 's', d: 30, z: ['ad gl', 'qu ca lb'], c: 'Pieds un peu plus larges que les épaules, pointes ouvertes.|Descends le plus bas possible, talons au sol, mains jointes devant toi.|Pousse doucement les genoux vers l’extérieur avec les coudes, dos long.', x: 'Décoller les talons : écarte un peu plus les pieds.',
+    v: 's', pin: ['la', 100, AY], P: [st({ a: [6, 12], b: [2, 8] }), st({ t: 158, h: 14, l: [104, -30, 90], r: [104, -30, 90], ik: { a: ['n', 16, -22], b: ['n', 14, -22] } }), st({ t: 160, h: 14, l: [108, -33, 90], r: [108, -33, 90], ik: { a: ['n', 16, -22], b: ['n', 14, -22] } })],
+    S: [[0, 600], [1, 1400], [2, 1800], [1, 1000], [0, 1300]], hold: [1, 2] },
+  st_ischio_sol: { n: 'Ischios allongé (jambe en l’air)', g: 's', d: 25, uni: 1, mat: 1, hi: ['l1'], z: ['ha', 'ca lb'], c: 'Allongé sur le dos, une jambe tendue au sol.|Monte l’autre jambe tendue et tiens-la derrière la cuisse avec les deux mains.|Rapproche-la doucement de toi, pointe du pied vers ton visage.', x: 'Plier le genou pour tirer plus, ou décoller la tête du sol.',
+    v: 's', pin: ['n', 52, FL - 6.5], P: [st({ ...LIE, l: [90, 90, 175], r: [90, 90, 175] }), st({ ...LIE, l: [178, 178, 268], r: [90, 90, 175], ik: { a: ['lk', -18, 0], b: ['lk', -18, 2] } }), st({ ...LIE, l: [192, 192, 282], r: [90, 90, 175], ik: { a: ['lk', -18, 0], b: ['lk', -18, 2] } })],
+    S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
+  st_fessier: { n: 'Fessier allongé (jambe croisée)', g: 's', d: 25, uni: 1, mat: 1, hi: ['l1'], bend: { l: -1 }, z: ['gl', 'lb ha'], c: 'Allongé sur le dos, genoux pliés.|Pose une cheville sur le genou opposé, puis ramène cette jambe vers toi en tenant l’arrière de la cuisse.|Tu sens la fesse de la jambe croisée : tiens et respire.', x: 'Décoller la tête ou les épaules du sol.',
+    v: 's', pin: ['n', 52, FL - 6.5], P: [st({ ...LIE, l: [153, 16, 90], r: [151, 15, 90] }), st({ ...LIE, l: [146, -95, -5], r: [204, 112, 200], ik: { l: ['rk', 1, 2], a: ['h', 16, 7], b: ['h', 16, 9] } }), st({ ...LIE, l: [148, -95, -5], r: [210, 118, 206], ik: { l: ['rk', 1, 2], a: ['h', 18, 8], b: ['h', 18, 10] } }), st({ ...LIE, l: [172, 40, 130], r: [158, 30, 100] })],
+    S: [[0, 600], [3, 700], [1, 1100], [2, 1800], [1, 1000], [3, 700], [0, 1000]], hold: [1, 2] },   /* 3 : pied levé avant de croiser (sinon il passe sous le sol) */
+  st_biceps: { n: 'Biceps (main au mur)', g: 's', d: 25, uni: 1, wall: [44, -1], hi: ['a1', 'a2'], z: ['bi fo', 'ch bd'], c: 'Dos à un mur, pose la paume à plat derrière toi, à hauteur d’épaule.|Bras tendu, tourne doucement le buste vers l’avant.|Tu sens l’avant du bras et l’épaule : tiens et respire.', x: 'Forcer sur le coude ou hausser l’épaule.',
+    v: 's', P: [st({}), st({ ik: { a: [48, 66] } }), st({ t: 177, ik: { a: [48, 66] } })], S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
+  st_dos_rond: { n: 'Haut du dos (dos rond)', g: 's', d: 25, z: ['ub', 'bd tp'], c: 'Debout, genoux souples, croise les doigts devant toi, bras tendus.|Pousse les mains loin devant et arrondis le haut du dos, comme pour enlacer un gros ballon.|Rentre le menton et respire dans ton dos.', x: 'Hausser les épaules vers les oreilles.',
+    v: 's', P: [st({ ik: { l: [100, AY], r: [100, AY] } }), st({ x: 96, y: Y0 + 3, t: 176, c: 8, h: -36, a: [94, 94], b: [92, 92], ik: { l: [100, AY], r: [100, AY] } }), st({ x: 94, y: Y0 + 4, t: 175, c: 11, h: -42, a: [97, 97], b: [95, 95], ik: { l: [100, AY], r: [100, AY] } })],
+    S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
+  st_nuque: { n: 'Nuque (menton vers la poitrine)', g: 's', d: 20, bend: { a: 1, b: 1 }, z: ['ne', 'tp ub'], c: 'Debout ou assis, dos droit, mains croisées derrière la tête.|Laisse le menton descendre vers la poitrine.|Les mains posent juste leur poids, sans tirer : respire.', x: 'Tirer sur la tête ou arrondir tout le dos.',
+    v: 's', P: [st({ ik: { a: ['hd', -8, 2], b: ['hd', -6, 4] } }), st({ h: -34, ik: { a: ['hd', -8, 2], b: ['hd', -6, 4] } }), st({ h: -42, ik: { a: ['hd', -8, 2], b: ['hd', -6, 4] } })],
+    S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
+  st_genoux2: { n: 'Les deux genoux à la poitrine', g: 's', d: 30, mat: 1, z: ['lb gl', ''], c: 'Allongé sur le dos.|Ramène les deux genoux vers ta poitrine et entoure-les avec tes bras.|Relâche les épaules ; tu peux te balancer doucement de gauche à droite.', x: 'Décoller la tête du sol.',
+    v: 's', pin: ['n', 52, FL - 6.5], P: [st({ ...LIE, l: [153, 16, 90], r: [151, 15, 90] }), st({ ...LIE, l: [220, 80, 140], r: [216, 78, 140], ik: { a: ['lk', 4, 0], b: ['lk', 4, -2] } }), st({ ...LIE, l: [214, 76, 140], r: [210, 74, 140], ik: { a: ['lk', 4, 0], b: ['lk', 4, -2] } })],
+    S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] },
+  st_ecart: { n: 'Jambes écartées, vers un pied', g: 's', d: 25, uni: 1, mat: 1, hi: ['l1'], z: ['ha ad', 'ob lb'], c: 'Assis, jambes tendues et bien écartées, pointes de pieds vers le haut.|Grandis-toi, puis penche le buste vers un pied, un bras au-dessus de la tête.|Garde le dos long : tu sens l’arrière de la cuisse et le côté du ventre.', x: 'Arrondir le dos ou plier le genou pour aller plus loin.',
+    v: 'f', P: [fs({ y: 170, l: [80, 80, 170], r: [80, 80, 170], a: [30, 20], b: [30, 20] }), fs({ y: 170, t: 150, l: [80, 80, 170], r: [80, 80, 170], ik: { a: [160, 178], b: [150, 112] } }), fs({ y: 170, t: 144, l: [80, 80, 170], r: [80, 80, 170], ik: { a: [164, 179], b: [154, 110] } })],
+    S: [[0, 600], [1, 1300], [2, 1800], [1, 1000], [0, 1200]], hold: [1, 2] }
 };
 for (const id in MV) MV[id].id = id;
 
 /* ---------- routines ---------- */
-const RT = [
-  { id: 'w-express', g: 'w', n: 'Échauffement express', s: 'Tout le corps, avant n’importe quelle séance', sig: 'jj', it: [['marche', 40], ['jj', 30], ['bras', 30], ['hanches', 30], ['squat', 40], ['fente', 40], ['pompes', 30], ['buste', 30]] },
-  { id: 'w-haut', g: 'w', n: 'Haut du corps', s: 'Avant pecs, dos, épaules, bras', sig: 'bras', it: [['marche', 30], ['jj', 40], ['bras', 40], ['ouvre', 30], ['buste', 30], ['chat', 30], ['pompes', 30]] },
-  { id: 'w-bas', g: 'w', n: 'Bas du corps', s: 'Avant jambes et fessiers', sig: 'squat', it: [['marche', 40], ['jambe', 20], ['hanches', 30], ['bonjour', 30], ['squat', 40], ['fente', 40], ['pont', 30], ['pointes', 20]] },
-  { id: 'w-sport', g: 'w', n: 'Avant le sport', s: 'Foot, futsal, course…', sig: 'talons', it: [['marche', 30], ['talons', 30], ['jj', 30], ['chasses', 30], ['jambe', 15], ['jambel', 15], ['fente', 30], ['squat', 30]] },
-  { id: 's-apres', g: 's', n: 'Étirements après la séance', s: 'Tout le corps, pour bien récupérer', sig: 'st_ischio', it: [['st_pecs', 30], ['st_epaule', 25], ['st_quadri', 25], ['st_ischio', 25], ['st_psoas', 25], ['st_mollet', 20], ['st_enfant', 40]] },
-  { id: 's-haut', g: 's', n: 'Haut du corps', s: 'Pecs, épaules, bras, dos', sig: 'st_triceps', it: [['st_pecs', 30], ['st_epaule', 25], ['st_triceps', 25], ['st_cote', 20], ['st_cou', 15], ['st_enfant', 40]] },
-  { id: 's-bas', g: 's', n: 'Bas du corps', s: 'Cuisses, fessiers, mollets', sig: 'st_quadri', it: [['st_quadri', 25], ['st_ischio', 25], ['st_psoas', 25], ['st_genou', 25], ['st_papillon', 40], ['st_mollet', 20]] },
-  { id: 's-dos', g: 's', n: 'Dos détendu', s: 'Dos raide, journée assis, le soir', sig: 'st_enfant', it: [['chat', 40], ['st_enfant', 40], ['st_cobra', 30], ['st_genou', 20], ['st_pince', 30], ['st_cote', 20]] }
+const RT = [   /* k : rubrique de la liste (CATS) */
+  { id: 'w-express', g: 'w', k: 'muscu', n: 'Échauffement express', s: 'Tout le corps, avant n’importe quelle séance', sig: 'jj', it: [['marche', 40], ['jj', 30], ['bras', 30], ['hanches', 30], ['squat', 40], ['fente', 40], ['pompes', 30], ['buste', 30]] },
+  { id: 'w-haut', g: 'w', k: 'muscu', n: 'Haut du corps', s: 'Avant pecs, dos, épaules, bras', sig: 'bras', it: [['marche', 30], ['jj', 40], ['bras', 40], ['ytw', 30], ['ouvre', 30], ['buste', 30], ['chat', 30], ['pompes', 30]] },
+  { id: 'w-bas', g: 'w', k: 'muscu', n: 'Bas du corps', s: 'Avant jambes et fessiers', sig: 'squat', it: [['marche', 40], ['jambe', 20], ['hanches', 30], ['bonjour', 30], ['squat', 40], ['fente_lat', 30], ['fente', 40], ['pont', 30], ['pointes', 20]] },
+  { id: 'w-gainage', g: 'w', k: 'muscu', n: 'Gainage et abdos', s: 'Réveille le ventre et le bas du dos', sig: 'deadbug', it: [['chat', 30], ['birddog', 40], ['deadbug', 40], ['pont', 30], ['climber', 30], ['chenille', 40]] },
+  { id: 'w-complet', g: 'w', k: 'muscu', n: 'Échauffement complet', s: 'Tout le corps, avant une grosse séance', sig: 'chenille', it: [['marche', 40], ['jj', 30], ['bras', 30], ['ytw', 30], ['buste', 30], ['hanches', 30], ['chenille', 40], ['squat', 40], ['fente_lat', 40], ['fente_arr', 40], ['pompes', 30], ['climber', 30]] },
+  { id: 'w-sport', g: 'w', k: 'sport', n: 'Foot, futsal', s: 'Avant un match ou un entraînement', sig: 'chasses', it: [['marche', 30], ['talons', 30], ['chasses', 30], ['fente_lat', 30], ['portail', 20], ['jambe', 15], ['jambel', 15], ['fente', 30], ['jj', 30]] },
+  { id: 'w-course', g: 'w', k: 'sport', n: 'Avant de courir', s: 'Footing, fractionné, tapis', sig: 'talons', it: [['marche', 40], ['talons', 30], ['jambe', 20], ['jambel', 15], ['fente_arr', 30], ['pointes', 20], ['squat', 30]] },
+  { id: 'w-combat', g: 'w', k: 'sport', n: 'Sports de combat', s: 'Boxe, MMA, judo, lutte…', sig: 'boxe', it: [['jj', 30], ['boxe', 30], ['bras', 30], ['buste', 30], ['chasses', 30], ['climber', 30], ['boxe', 30]] },
+  { id: 'w-matin', g: 'w', k: 'maison', n: 'Réveil du matin', s: 'Doux, sans sauter, à la maison', sig: 'chat', it: [['chat', 40], ['birddog', 40], ['buste', 30], ['hanches', 30], ['ytw', 30], ['bonjour', 30], ['squat', 30]] },
+  { id: 's-apres', g: 's', k: 'muscu', n: 'Étirements après la séance', s: 'Tout le corps, pour bien récupérer', sig: 'st_ischio', it: [['st_pecs', 30], ['st_epaule', 25], ['st_quadri', 25], ['st_ischio', 25], ['st_psoas', 25], ['st_mollet', 20], ['st_enfant', 40]] },
+  { id: 's-haut', g: 's', k: 'muscu', n: 'Haut du corps', s: 'Pecs, épaules, bras, dos', sig: 'st_triceps', it: [['st_pecs', 30], ['st_epaule', 25], ['st_triceps', 25], ['st_biceps', 25], ['st_cote', 20], ['st_cou', 15], ['st_enfant', 40]] },
+  { id: 's-bas', g: 's', k: 'muscu', n: 'Bas du corps', s: 'Cuisses, fessiers, mollets', sig: 'st_quadri', it: [['st_quadri', 25], ['st_ischio', 25], ['st_psoas', 25], ['st_fessier', 25], ['st_adduct', 25], ['st_papillon', 40], ['st_mollet', 20]] },
+  { id: 's-foot', g: 's', k: 'sport', n: 'Après le foot', s: 'Foot, futsal : cuisses, hanches, mollets', sig: 'st_adduct', it: [['st_quadri', 25], ['st_ischio', 25], ['st_adduct', 25], ['st_psoas', 25], ['st_fessier', 25], ['st_mollet', 20]] },
+  { id: 's-course', g: 's', k: 'sport', n: 'Après la course', s: 'Mollets, cuisses, hanches', sig: 'st_chien', it: [['st_mollet', 25], ['st_quadri', 25], ['st_ischio', 25], ['st_psoas', 25], ['st_chien', 30], ['st_fessier', 25]] },
+  { id: 's-dos', g: 's', k: 'jour', n: 'Dos détendu', s: 'Dos raide, journée assis, le soir', sig: 'st_enfant', it: [['chat', 40], ['st_enfant', 40], ['st_cobra', 30], ['st_genou', 20], ['st_pince', 30], ['st_cote', 20]] },
+  { id: 's-bureau', g: 's', k: 'jour', n: 'Cou et épaules', s: 'Journée assis, écrans, cours', sig: 'st_nuque', it: [['st_nuque', 20], ['st_cou', 15], ['st_epaule', 25], ['st_dos_rond', 25], ['st_pecs', 30], ['st_biceps', 20], ['st_cote', 20]] },
+  { id: 's-soir', g: 's', k: 'jour', n: 'Le soir, au calme', s: 'Au sol, pour se détendre avant de dormir', sig: 'st_genoux2', it: [['st_genoux2', 30], ['st_ischio_sol', 25], ['st_fessier', 25], ['st_papillon', 40], ['st_enfant', 40], ['st_cou', 15]] },
+  { id: 's-souple', g: 's', k: 'jour', n: 'Souplesse des hanches', s: 'Pour descendre plus bas au squat', sig: 'st_squat', it: [['st_squat', 30], ['st_papillon', 40], ['st_adduct', 25], ['st_ecart', 25], ['st_psoas', 25], ['st_fessier', 25]] }
 ];
+const CATS = { w: [['muscu', 'Avant la muscu'], ['sport', 'Avant le sport'], ['maison', 'À la maison']], s: [['muscu', 'Après la muscu'], ['sport', 'Après le sport'], ['jour', 'Au quotidien']] };
 const RTB = Object.fromEntries(RT.map(r => [r.id, r]));
 const fullN = rt => (/^(Échauffement|Étirements)/.test(rt.n) ? rt.n : (rt.g === 'w' ? 'Échauffement · ' : 'Étirements · ') + rt.n.charAt(0).toLowerCase() + rt.n.slice(1));
 const PREP0 = 8, PREP = 5, SWITCH = 4;
@@ -343,6 +431,8 @@ const lastOf = id => { const L = MB().log; for (let i = L.length - 1; i >= 0; i-
 const agoTxt = t => J.ago ? J.ago(t) : '';
 const UP = new Set(['pecs', 'dos', 'epaules', 'biceps', 'triceps', 'avbras']), LO = new Set(['quadri', 'ischios', 'fessiers', 'mollets']);
 function pickFor(items, g) {
+  const L = items || [];
+  if (L.length && J.isCar && L.every(it => J.isCar(J.exById(it.ex)))) return g === 'w' ? 'w-course' : 's-course';   /* que du cardio */
   let up = 0, lo = 0;
   for (const it of items || []) { const m = J.exById(it.ex).muscle; if (UP.has(m)) up++; else if (LO.has(m)) lo++; }
   const k = up + lo ? (up / (up + lo) >= 0.7 ? 'haut' : lo / (up + lo) >= 0.7 ? 'bas' : '') : '';
@@ -375,7 +465,7 @@ function vMob(a, b) {
   } else {
     h += tab === 'w' ? '<p class="mv-intro"><b>Avant la séance.</b> 5 minutes qui bougent tout le corps : moins de risques de blessure, plus de force dès la première série.</p>'
       : '<p class="mv-intro"><b>Après la séance</b> (ou le soir). Tiens chaque position en respirant : le minuteur te dit quand changer.</p>';
-    h += `<div class="stack">${RT.filter(r => r.g === tab).map(rtCard).join('')}</div>`;
+    for (const [k, l] of CATS[tab]) { const L = RT.filter(r => r.g === tab && r.k === k); if (L.length) h += `<div class="sec mv-cat"><span class="lb ink">${l}</span><span class="dim" style="font-size:12.5px">${L.length}</span></div><div class="stack">${L.map(rtCard).join('')}</div>`; }
     if (tab === 'w') h += `<div class="card mv-cardio"><b class="h2">Ou du cardio</b><p>5 à 10 min de tapis, vélo, rameur ou elliptique, à un rythme où tu peux encore parler. Il se note dans ta séance avec les réglages de la machine : vitesse, inclinaison, niveau…</p>
       <button class="btn wide lt" data-act="carWu">${D().active && !D().active.editing ? 'Ajouter du cardio à ma séance' : 'Commencer ma séance par du cardio'}</button></div>`;
   }
