@@ -1343,7 +1343,7 @@ a.btn{text-decoration:none}
 .gs-r .t span{display:block;font-size:12px;color:var(--dim)}
 .gs-r.ok b{text-decoration:line-through;color:var(--dim);font-weight:600}
 .gs-r>svg{color:var(--dim);width:18px;height:18px;flex:none}
-.qa{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 2px}
+.qa{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 2px}
 .qa button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 2px 10px;border-radius:18px;background:var(--surf);box-shadow:0 0 0 1px var(--line) inset;min-width:0;text-align:center}
 .qa svg{width:22px;height:22px;color:var(--acc);margin-bottom:2px}
 .qa b{font-size:12px;letter-spacing:-.01em;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1354,7 +1354,7 @@ a.btn{text-decoration:none}
 .ga ul{margin:8px 0 12px;padding:0 0 0 18px}
 .ga li{font-size:13.5px;line-height:1.45;padding:3px 0}
 .ab-r .icb.f{font-weight:800;font-size:17px}
-@media (max-width:374px){.qa{gap:6px}.qa button{padding:10px 0 8px}.qa span{display:none}.qa b{font-size:11px;letter-spacing:-.03em}.fs-pro small{display:none}}
+@media (max-width:374px){.qa{gap:8px}.qa button{padding:10px 0 8px}.qa span{display:none}.qa b{font-size:11px;letter-spacing:-.03em}.fs-pro small{display:none}}
 .lb.grp small{margin-left:6px}
 .fs-days{margin-bottom:4px}
 .hist-more{margin-top:14px}
@@ -1541,12 +1541,13 @@ a.btn{text-decoration:none}
 .mv-big{border-radius:20px;background:var(--field);margin-bottom:10px;display:grid;place-items:center;padding:6px;--mvbg:var(--field)}
 .mv-big .mvf{width:auto;height:min(300px,38svh);max-width:100%}
 .mv-pills{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.mv-home{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.mv-home{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 14px}   /* même écart que les raccourcis au-dessus, dans les deux sens */
 .mv-home button{display:flex;align-items:center;gap:9px;min-width:0;padding:7px 10px 7px 7px;border-radius:18px;background:var(--surf);box-shadow:0 0 0 1px var(--line) inset;text-align:left}
 .mv-home .mv-fig{width:46px;height:46px;border-radius:12px}
 .mv-home button>span:last-child{min-width:0;display:flex;flex-direction:column;gap:1px}
 .mv-home b{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mv-home button>span:last-child>span{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:374px){.mv-home{gap:8px;margin-top:8px}}   /* comme .qa sur petit écran (après la règle de base, sinon elle gagne) */
 .mv-wk{display:flex;align-items:center;gap:10px;padding:10px 6px 10px 10px;margin-bottom:12px;box-shadow:0 0 0 1.5px var(--acc) inset}
 .mv-wk .mv-fig{width:58px;height:58px;border-radius:12px}
 .mv-wk .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left}
