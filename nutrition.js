@@ -808,15 +808,14 @@ function gsDailyTxt() {
 }
 
 /* ---------- accueil, réglages ---------- */
-/* sans profil : la carte « Complète ton profil », sauf si les « Premiers pas » (dont c'est la 1re étape) sont affichés */
-J.on('homeTop', () => prof() || !D().settings.startDone ? '' : profileCard());
-/* accueil, « ma journée » : calories et dépense du jour (sommeil et poids : suivi.js) */
-J.on('homeTiles', () => {
-  if (!prof()) return '';
-  const k = dkey(Date.now()), tg = targets(), T = totals(dayFood(k));
-  let h = `<button class="card hc" data-act="nav" data-to="nut"><span class="lb">Calories</span><b class="big">${fk(Math.round(T.kcal))}</b><small>${tg ? '/ ' + fk(tg.kcal) + ' kcal' : 'kcal'}</small>${tg ? bar(T.kcal, tg.kcal) : ''}</button>`;
-  if (J.moves) { const B = J.moves.dayBurn(k), sg = J.moves.stepGoal(); h += `<button class="card hc" data-act="nav" data-to="dep/${k}"><span class="lb">Dépense</span><b class="big">${B.total ? fk(B.total) : '–'}</b><small>${B.steps ? `${fk(B.steps)}<span class="hide-s"> / ${fk(sg)}</span> pas` : 'kcal · ajoute tes pas'}</small>${bar(B.steps || 0, sg)}</button>`; }
-  return h;
+J.on('homeTop', () => {
+  const p = prof(), ph = D().phase, tg = targets();
+  if (!p) return profileCard();
+  const T = totals(dayFood(dkey(Date.now()))), kg = kgNow();
+  return `<div class="hgrid">
+    <button class="card hc" data-act="nav" data-to="nut"><span class="lb">Calories</span><b class="big">${fk(Math.round(T.kcal))}</b><small>${tg ? '/ ' + fk(tg.kcal) + ' kcal' : 'kcal'}</small>${tg ? bar(T.kcal, tg.kcal) : ''}</button>
+    <button class="card hc" data-act="nav" data-to="body"><span class="lb">${ph ? PH[ph.type].l : 'Poids'}</span><b class="big">${ph ? 'J' + phaseDay(ph) : kg ? fk(kg) : '–'}</b><small>${ph ? (kg ? fk(kg) + ' kg' : '') + (kg && ph.startKg ? ' · ' + sign(kg - ph.startKg) + ' kg' : '') : 'kg'}</small></button>
+  </div>${J.moves ? `<div class="card hdep">${J.moves.ringRow(dkey(Date.now()))}</div>` : ''}`;
 });
 J.on('settings', () => `<div class="sec"><span class="lb ink">Profil</span></div>
   <div class="card" style="padding:0"><button class="srow2" data-act="nav" data-to="profil"><div class="t"><b>Profil &amp; objectif</b><span>${prof() ? esc(`${prof().sex === 'f' ? 'Femme' : 'Homme'} · ${ageNow()} ans · ${prof().cm} cm · ${fk(kgNow())} kg`) : 'Poids, âge, taille, activité'}</span></div>${ic('right')}</button></div>`);

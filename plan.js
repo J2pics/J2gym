@@ -92,7 +92,7 @@ function addSheet() {
     <p class="tx">${esc(where)}</p>
     <p class="lb grp">Muscu</p>
     <div class="pl-pk">${R.map(r => `<button data-act="plPick" data-k="r" data-id="${r.id}"><span>🏋️</span>${esc(r.name)}</button>`).join('')}<button data-act="plPick" data-k="f"><span>➕</span>Séance libre</button></div>
-    ${J.moves ? `<p class="lb grp">Sport</p><div class="acg">${J.moves.ACTS.filter(a => a[0] !== 'muscu').map(([k, n, e]) => `<button data-act="plPick" data-k="a" data-a="${k}"><span>${e}</span>${esc(n)}</button>`).join('')}</div>` : ''}`, 'top');
+    ${J.moves ? `<p class="lb grp">Sport</p><div class="acg">${J.moves.ACTS.filter(a => a[0] !== 'muscu' && !a[6]).map(([k, n, e]) => `<button data-act="plPick" data-k="a" data-a="${k}"><span>${e}</span>${esc(n)}</button>`).join('')}</div>` : ''}`, 'top');
 }
 function itemFromEl(el) { const [k, x] = el.dataset.key.split(':'); return k === 'r' ? { k, id: x } : k === 'a' ? { k, a: x } : { k: 'f' }; }
 function itemSheet(k, it, src, oid) {
@@ -175,15 +175,15 @@ J.on('start', () => {
   P0.one = P0.one.filter(o => o.d >= lim); P0.skip = P0.skip.filter(s => s.slice(0, 10) >= lim);
 });
 
-/* ---------- accueil : contenu de la carte « Aujourd'hui » (la carte et la semaine sont dans app.js) ---------- */
+/* ---------- accueil ---------- */
 J.on('homePlan', () => {
   const k = today(), its = dayItems(k), info = doneInfo(k);
   const left = its.filter(it => !isDone(it, info));
   if (!its.length) return '';
-  if (!left.length) return `<button class="td-row ok" data-act="nav" data-to="plan"><span class="t"><b>Programme du jour fait ✓</b><span>${its.map(it => esc(lab(it).n)).join(' · ')}</span></span>${ic('right')}</button>`;
+  if (!left.length) return `<button class="card pl-home done" data-act="nav" data-to="plan"><span class="lb">Aujourd’hui</span><b>Programme du jour fait ✓</b><span class="dim">${its.map(it => lab(it).n).join(' · ')}</span></button>`;
   const r = left.find(it => it.k !== 'a');
-  return `<button class="td-row" data-act="nav" data-to="plan"><span class="t"><b>${left.map(it => { const L = lab(it); return `${L.e} ${esc(L.n)}`; }).join(' · ')}</b><span>Prévu aujourd’hui · planning</span></span>${ic('right')}</button>
-    ${r && !D().active ? `<button class="btn wide" data-act="plStart" data-id="${r.id || ''}">${left.length > 1 ? `Démarrer « ${esc(lab(r).n)} »` : 'Démarrer'}</button>` : ''}`;
+  return `<div class="card pl-home"><button class="pl-hd" data-act="nav" data-to="plan"><span class="lb">Prévu aujourd’hui</span><span class="its">${left.map(it => { const L = lab(it); return `<span>${L.e} ${esc(L.n)}</span>`; }).join('')}</span>${ic('right')}</button>
+    ${r && !D().active ? `<button class="btn wide" data-act="plStart" data-id="${r.id || ''}">Démarrer « ${esc(lab(r).n)} »</button>` : ''}</div>`;
 });
 J.VIEWS.plan = vPlan;
 J.plan = { weekMarks, dayItems, isDone, doneInfo, lab, icsUrl };

@@ -830,6 +830,15 @@ function vAmi(code) {
     <p class="src">Sur iPhone, si tu utilises l’app installée sur l’écran d’accueil, ajoute plutôt le code dedans : Progrès › Rangs › + Ami.</p>`;
 }
 
+/* ---------- accueil : carte rang ---------- */
+J.on('homeMid', () => {
+  defs();
+  const R = ranks(), t = tierOf(R.sc.g);
+  return `<button class="card rk-home tt${t}" data-act="nav" data-to="rang">
+    <span class="top">${badge(R.sc.g)}<span class="t"><span class="lb">${t ? 'Ton rang' : 'Rangs'}</span><b>${t ? TN[t] : 'Découvre ton rang'}</b></span>${D().friends.length ? `<span class="pill">${ic('users')}${D().friends.length}</span>` : ''}${ic('right')}</span>
+    <span class="mini">${MAST.map(([m, l]) => `<span>${badge(R.sc[m], 'b-sm')}<i>${m === 'p' ? 'Poids du corps' : l}</i></span>`).join('')}</span></button>`;
+});
+
 /* ---------- montée de rang ---------- */
 function tiersNow(R) {
   const now = { x: {} }; for (const [m] of MAST) now[m] = tierOf(R.sc[m]); now.g = tierOf(R.sc.g);

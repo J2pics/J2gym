@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '33';
+const APP_V = '34';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -469,7 +469,7 @@ function onScroll() {
 }
 /* en-tête des pages : barre fixe (retour, titre compact, actions) + gros titre qui défile dessous */
 const coachBtn = () => window.J2 && window.J2.ai && window.J2.ai.offer() ? `<button class="icb f" data-act="nav" data-to="coach" aria-label="Coach">${ic('chat')}</button>` : '';
-const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${o.coach ? coachBtn() : ''}${right}</div></header>
+const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : o.coach ? coachBtn() : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${right}</div></header>
   <h1 class="ptl${o.cls ? ' ' + o.cls : ''}">${title}</h1>${o.sub ? `<p class="psub">${o.sub}</p>` : ''}`;
 const SEGS = { muscu: [['muscu', 'Séances'], ['hist', 'Historique'], ['ex', 'Exercices']], prog: [['bilan', 'Bilan'], ['body', 'Corps'], ['rang', 'Rangs']] };
 const suiviHead = (cur, right = '') => { const g = SEGS.muscu.some(x => x[0] === cur) ? 'muscu' : 'prog';
@@ -477,35 +477,42 @@ const suiviHead = (cur, right = '') => { const g = SEGS.muscu.some(x => x[0] ===
 const notFound = () => `<div class="card empty"><b>Introuvable</b><button class="ghost" data-act="nav" data-to="home">Retour à l’accueil</button></div>`;
 const chips = (act, cur) => [['all', 'Tous'], ['cardio', M.cardio], ...Object.entries(M).filter(([k]) => k !== 'cardio')].map(([k, v]) => `<button class="chip ${k === cur ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('');
 
-/* ---------- accueil ---------- */
-/* ---------- accueil = ma journée (v33, user : « l'appli est un peu trop blindée, faut bien réorganiser ») ----------
-   Seulement ce qui compte aujourd'hui : la séance du jour + la semaine, les chiffres du jour (calories, dépense, sommeil,
-   poids) et le point le plus important du bilan. Muscu (routines, programme, planning, échauffements, historique, exercices)
-   et Progrès (bilan, corps, photos, rangs) ont leur onglet ; le coach est dans la bulle en haut de chaque onglet. */
-function weekStrip(ws, wk, now) {
+/* ---------- accueil (v34 : celui d'avant la v33, à la demande du user ; + la bulle du coach, qui n'est plus un onglet) ---------- */
+function vHome() {
+  const now = Date.now(), ws = weekStart(now);
+  const wk = db.sessions.filter(s => s.start >= ws);
   const days = new Set(wk.map(s => Math.round((dayStart(s.start) - ws) / 864e5)));
   const today = Math.round((dayStart(now) - ws) / 864e5);
   const plw = window.J2 && window.J2.plan ? window.J2.plan.weekMarks(ws) : [];
-  return ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return `<div class="${days.has(i) ? 'on' : ''} ${i === today ? 'today' : ''} ${plw[i] ? 'pl' : ''}">${l}<i>${d.getDate()}</i></div>`; }).join('');
-}
-const aiOffer = () => !!(window.J2 && window.J2.ai && window.J2.ai.offer());
-function vHome() {
-  const now = Date.now(), ws = weekStart(now), wk = db.sessions.filter(s => s.start >= ws), a = db.active;
-  const todo = a ? `<button class="btn wide" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>`
-    : hook('homePlan') || hook('homeNext') || `<p class="td-none">Rien de prévu aujourd’hui.</p><div class="btns2 td-b"><button class="ghost" data-act="nav" data-to="plan">Planifier</button><button class="btn plain" data-act="startMenu">Démarrer</button></div>`;
-  const tiles = hook('homeTiles');
+  const week = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return `<div class="${days.has(i) ? 'on' : ''} ${i === today ? 'today' : ''} ${plw[i] ? 'pl' : ''}">${l}<i>${d.getDate()}</i></div>`; }).join('');
+  const vt = wk.reduce((x, s) => x + sessVol(s), 0), tt = wk.reduce((x, s) => x + (s.end - s.start) / 1000, 0), st = wk.reduce((x, s) => x + workSets(s), 0);
+  const mc = {};
+  for (const s of wk) for (const it of s.items) { const e = exById(it.ex), m = e.muscle, n = it.sets.filter(x => x.t !== 'w').length; if (m && n && !isCar(e)) mc[m] = (mc[m] || 0) + n; }
+  const wc = carOf(wk), [wv, wl] = volOrReps(wk), wcar = wv === '–' && wc.sec > 0;
+  const ms = Object.entries(mc).sort((a, b) => b[1] - a[1]), mx = ms.length ? ms[0][1] : 1;
+  const last = db.sessions[db.sessions.length - 1];
+  const a = db.active;
+  const inProg = new Set(db.programs.flatMap(p => p.rids)), rts = db.routines.filter(r => !inProg.has(r.id));   /* les séances des programmes sont dans leur carte */
   return `
-  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { coach: true, small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
+  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="aide" aria-label="Comment ça marche">?</button><button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { coach: true, small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
   ${hook('homeStart')}
   ${hook('tip', 'nav33')}
   ${hook('homeTop')}
-  <div class="card tdy"><div class="lrow"><span class="lb ink">Aujourd’hui</span></div>
-    ${todo}
-    <div class="week">${weekStrip(ws, wk, now)}</div></div>
-  ${tiles ? `<div class="hgrid">${tiles}</div>` : ''}
-  ${hook('homeAlert')}
+  <div class="card">
+    <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
+    <div class="week">${week}</div>
+    ${wk.length ? `<div class="kpis"><div><b>${wcar ? CAR.durTxt(wc.sec) : wv}</b><span>${wcar ? 'Cardio' : wl}</span></div><div><b>${st || !wc.sec ? st : wc.km ? fk(Math.round(wc.km * 10) / 10) + ' km' : wc.n}</b><span>${st || !wc.sec ? 'Séries' : wc.km ? 'Distance' : 'Blocs'}</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>${wc.sec && !wcar ? `<p class="wkcar">${ic('flame')}<span>+ <b>${CAR.durTxt(wc.sec)}</b> de cardio${wc.km ? ' · ' + fk(Math.round(wc.km * 10) / 10) + ' km' : ''}</span></p>` : ''}` : ''}
+  </div>
+  ${hook('homeQuick', ws)}
+  ${a ? '' : hook('homePlan')}
   ${hook('homeFast')}
-  ${aiOffer() && !db.coach.length ? `<button class="hcoach" data-act="nav" data-to="coach">${ic('chat')}<span><b>Demande au coach</b><small>« J’ai mangé… », « fais-moi un plan »</small></span>${ic('right')}</button>` : ''}`;
+  ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
+  ${hook('homeProg')}
+  ${hook('homeMid')}
+  <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
+  <div class="stack">${rts.map(rtCard).join('') || (db.programs.length ? '' : '<div class="card empty"><b>Aucune routine</b>Crée ta routine, ou choisis un programme tout prêt.</div>')}</div>
+  ${ms.length ? `<div class="sec"><span class="lb ink">Séries par muscle · semaine</span></div><div class="card mus">${ms.map(([m, n]) => `<span>${M[m]}</span><div class="bar"><i style="width:${Math.round(n / mx * 100)}%"></i></div><b>${n}</b>`).join('')}</div>` : ''}
+  ${last ? `<div class="sec"><span class="lb ink">Dernière séance</span><button class="lk" data-act="nav" data-to="hist">Historique</button></div>${histCard(last)}` : ''}`;
 }
 /* ---------- onglet Muscu : ce qu'on lance (programme, routines, échauffements), le planning et la semaine ---------- */
 function vMuscu() {

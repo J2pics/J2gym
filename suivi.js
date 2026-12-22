@@ -571,20 +571,16 @@ function vBilan() {
   return h;
 }
 
-/* accueil, « ma journée » : la nuit (check-in du matin) et le poids */
-const PHS = { seche: 'Sèche', masse: 'Masse', maintien: 'Maintien', reverse: 'Remontée' };
-J.on('homeTiles', () => {
+/* accueil : check-in + le conseil le plus important */
+J.on('homeTop', () => {
   if (!D().profile) return '';
   snapToday();
-  const k = today(), s = SL()[k], f = FE()[k], ph = D().phase, kg = N().kgNow();
-  const ci = s || f ? `<button class="card hc" data-act="ciOpen"><span class="lb">Sommeil</span><b class="big">${s && s.h ? hTxt(s.h) : '✓'}</b><small>${f && f.en ? 'énergie ' + esc(feelWord('en', f.en).toLowerCase()) : 'check-in fait'}</small></button>`
-    : `<button class="card hc hci" data-act="ciOpen"><span class="lb">Ce matin</span><b>Check-in</b><small>sommeil, énergie · 20 s</small></button>`;
-  return ci + `<button class="card hc" data-act="nav" data-to="body"><span class="lb">${ph ? `${PHS[ph.type] || 'Phase'} · J${N().phaseDay(ph)}` : 'Poids'}</span><b class="big">${kg ? fk(kg) : '–'}</b><small>${kg ? 'kg' + (ph && ph.startKg ? ' · ' + N().sign(kg - ph.startKg) + ' kg' : '') : 'ajoute une pesée'}</small></button>`;
-});
-J.on('homeAlert', () => {
-  if (!D().profile) return '';
-  const A = alerts().filter(a => a.lvl !== 'ok'), top = A[0]; if (!top) return '';
-  return `<button class="al-h lv-${top.lvl}" data-act="nav" data-to="bilan"><i aria-hidden="true">!</i><span><b>${esc(top.t)}</b>${A.length > 1 ? `<small>+ ${A.length - 1} ${A.length > 2 ? 'autres points' : 'autre point'} dans ton bilan</small>` : '<small>Voir le bilan</small>'}</span>${ic('right')}</button>`;
+  const k = today(), s = SL()[k], f = FE()[k], A = alerts().filter(a => a.lvl !== 'ok'), top = A[0];
+  let h = '';
+  if (!s && !f) h += `<button class="card ci-card" data-act="ciOpen">${ic('moon')}<span class="t"><b>Check-in du matin</b><span>Sommeil, énergie, faim : 20 secondes</span></span><span class="go">→</span></button>`;
+  else h += `<button class="ci-done" data-act="ciOpen">${ic('moon')}<span>${s && s.h ? `Dormi <b>${hTxt(s.h)}</b>` : 'Check-in fait'}${f && f.en ? ` · énergie ${esc(feelWord('en', f.en).toLowerCase())}` : ''}${f && f.fa ? ` · faim ${esc(feelWord('fa', f.fa).toLowerCase())}` : ''}</span><i aria-hidden="true">✓</i></button>`;
+  if (top) h += `<button class="al-h lv-${top.lvl}" data-act="nav" data-to="bilan"><i aria-hidden="true">!</i><span><b>${esc(top.t)}</b>${A.length > 1 ? `<small>+ ${A.length - 1} ${A.length > 2 ? 'autres points' : 'autre point'} dans ton bilan</small>` : '<small>Voir le bilan</small>'}</span>${ic('right')}</button>`;
+  return h;
 });
 
 /* ---------- contexte pour le coach IA ---------- */
