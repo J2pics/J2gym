@@ -62,7 +62,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '30';
+const APP_V = '31';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -132,7 +132,12 @@ function normalize(d) {
   d.maxes.sort((a, b) => a.t - b.t);
   const pl = d.plan && typeof d.plan === 'object' ? d.plan : {};
   d.plan = { week: Array.isArray(pl.week) && pl.week.length === 7 ? pl.week.map(x => (Array.isArray(x) ? x : [])) : [[], [], [], [], [], [], []], one: Array.isArray(pl.one) ? pl.one : [], skip: Array.isArray(pl.skip) ? pl.skip : [], time: /^\d\d:\d\d$/.test(pl.time || '') ? pl.time : '18:00', since: /^\d{4}-\d\d-\d\d$/.test(pl.since || '') ? pl.since : '' };
-  for (const k of ['food', 'moves', 'water']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  for (const k of ['food', 'moves', 'water', 'sleep', 'feel', 'tgDay']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
+  /* v31 : sommeil { jour: { h, q } }, ressenti { jour: { en, fa, hu, st, li } }, cycle { on, starts: [jours] } */
+  for (const [k, x] of Object.entries(d.sleep)) if (!x || !(x.h > 0 && x.h <= 16) || !/^\d{4}-\d\d-\d\d$/.test(k)) delete d.sleep[k];
+  for (const [k, x] of Object.entries(d.feel)) if (!x || typeof x !== 'object' || !/^\d{4}-\d\d-\d\d$/.test(k)) delete d.feel[k];
+  const cy = d.cycle && typeof d.cycle === 'object' ? d.cycle : {};
+  d.cycle = { on: !!cy.on, starts: Array.isArray(cy.starts) ? [...new Set(cy.starts.filter(s => /^\d{4}-\d\d-\d\d$/.test(s)))].sort() : [] };
   if (!d.goal || typeof d.goal !== 'object') d.goal = null;
   if (!d.league || typeof d.league !== 'object' || !d.league.id) d.league = null;
   if (!d.rkSeen || typeof d.rkSeen !== 'object') d.rkSeen = null;
@@ -440,7 +445,7 @@ function render() {
 }
 const update = () => { render(); renderPad(); };
 function renderTabs() {
-  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', prog: 'home', mob: 'home', go: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', coach: 'coach' };
+  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', prog: 'home', mob: 'home', go: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', bilan: 'hist', photos: 'hist', objectif: 'hist', savoir: 'hist', coach: 'coach' };
   document.querySelectorAll('#tabs [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === map[route[0]]));
   $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
 }
@@ -458,7 +463,7 @@ function onScroll() {
 /* en-tête des pages : barre fixe (retour, titre compact, actions) + gros titre qui défile dessous */
 const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${right}</div></header>
   <h1 class="ptl${o.cls ? ' ' + o.cls : ''}">${title}</h1>${o.sub ? `<p class="psub">${o.sub}</p>` : ''}`;
-const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw">${[['hist', 'Séances'], ['ex', 'Exercices'], ['body', 'Corps'], ['rang', 'Rangs']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
+const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw sv5">${[['hist', 'Séances'], ['ex', 'Exos'], ['body', 'Corps'], ['bilan', 'Bilan'], ['rang', 'Rangs']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
 const notFound = () => `<div class="card empty"><b>Introuvable</b><button class="ghost" data-act="nav" data-to="home">Retour à l’accueil</button></div>`;
 const chips = (act, cur) => [['all', 'Tous'], ['cardio', M.cardio], ...Object.entries(M).filter(([k]) => k !== 'cardio')].map(([k, v]) => `<button class="chip ${k === cur ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('');
 
@@ -708,6 +713,56 @@ function openSheet(html, cls = '') {
 let sheetCleanup = null;
 function closeSheet() { if (sheetCleanup) { const f = sheetCleanup; sheetCleanup = null; try { f(); } catch (e) { /* rien */ } } const r = sheetRes; sheetRes = null; $('#sheets').innerHTML = ''; if (r) r(null); }
 function resolveSheet(v) { const r = sheetRes; sheetRes = null; closeSheet(); if (r) r(v); }
+/* glisser une feuille vers le bas pour la fermer, comme sur iPhone (v31 : « quand on appuie sur + on ne peut pas retirer la page
+   en swipant vers le bas »). Depuis la poignée / le titre, ou n'importe où quand le contenu est tout en haut. Les feuilles du haut
+   (saisie au clavier) et les gestes horizontaux (rangées de puces) ne sont pas concernés. */
+let sw = null;
+function scrollBox(el, stop) {
+  for (let n = el; n && n !== stop.parentNode; n = n.parentNode) {
+    if (n.nodeType !== 1) continue;
+    if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n;
+  }
+  return null;
+}
+document.addEventListener('touchstart', e => {
+  sw = null;
+  if (e.touches.length !== 1 || !e.target.closest) return;
+  const s = e.target.closest('#sheets .sheet');
+  if (!s || s.classList.contains('top') || e.target.closest('input, textarea, select, [contenteditable], .noswipe')) return;
+  const head = !!e.target.closest('.grab, .sh'), sc = head ? null : scrollBox(e.target, s);
+  if (sc && sc.scrollTop > 0) return;
+  sw = { s, sc, y0: e.touches[0].clientY, x0: e.touches[0].clientX, t0: Date.now(), dy: 0, on: false, scrim: s.previousElementSibling };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!sw) return;
+  const t = e.touches[0], dy = t.clientY - sw.y0, dx = t.clientX - sw.x0;
+  if (!sw.on) {
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { sw = null; return; }   /* geste horizontal */
+    if (dy < -4) { sw = null; return; }   /* vers le haut : on laisse défiler */
+    if (dy < 8) return;
+    if (sw.sc && sw.sc.scrollTop > 0) { sw = null; return; }
+    sw.on = true; sw.s.style.transition = 'none'; sw.s.style.animation = 'none';
+  }
+  if (e.cancelable) e.preventDefault();
+  sw.dy = Math.max(0, dy - 8); sw.tl = Date.now();
+  sw.s.style.transform = `translateY(${sw.dy}px)`;
+  if (sw.scrim) sw.scrim.style.opacity = String(Math.max(0.15, 1 - sw.dy / Math.max(240, sw.s.offsetHeight)));
+}, { passive: false });
+function swEnd() {
+  const g = sw; sw = null; if (!g || !g.on) return;
+  const s = g.s, v = g.dy / Math.max(1, Date.now() - g.t0), H = s.offsetHeight || 400;
+  if (g.dy > Math.min(140, H * 0.3) || (v > 0.5 && g.dy > 40)) {
+    s.style.transition = 'transform .2s cubic-bezier(.3,.6,.4,1)'; s.style.transform = `translateY(${H + 40}px)`;
+    if (g.scrim) { g.scrim.style.transition = 'opacity .2s'; g.scrim.style.opacity = '0'; }
+    setTimeout(() => { if (s.isConnected) closeSheet(); }, 200);
+  } else {
+    s.style.transition = 'transform .25s var(--m-sheet)'; s.style.transform = '';
+    if (g.scrim) { g.scrim.style.transition = 'opacity .25s'; g.scrim.style.opacity = ''; }
+    setTimeout(() => { if (s.isConnected) s.style.transition = ''; }, 280);
+  }
+}
+document.addEventListener('touchend', swEnd);
+document.addEventListener('touchcancel', swEnd);
 function ask(title, text, ok = 'Confirmer', danger = false) {
   return new Promise(res => {
     openSheet(`<div class="sh"><b class="h2">${esc(title)}</b></div>${text ? `<p class="tx">${esc(text)}</p>` : ''}<div class="btns2"><button class="ghost" data-act="sheetClose">Annuler</button><button class="btn plain ${danger ? 'red' : ''}" data-act="askOk">${esc(ok)}</button></div>`);

@@ -11,6 +11,7 @@ const seen = () => { const s = D().settings; if (!s.tips || typeof s.tips !== 'o
 
 /* ---------- astuces (une fois par écran) ---------- */
 const TIPS = {
+  bilan: 'Fais le check-in chaque matin (20 s) et note tes repas : le bilan te dit si ta sèche avance, ce qui coince (fibres, protéines, sommeil…) et quoi changer.',
   wk3: 'Les chiffres gris, c’est ta dernière fois (ou l’objectif). Tu as fait pareil ? Touche juste ✓. Sinon touche les chiffres : l’app te demande le poids, puis les reps. Touche le nom d’un exercice pour voir comment le faire.',
   ex: 'Le bonhomme montre les muscles travaillés (rouge = principal). En dessous : comment bien faire le mouvement, ta courbe et tes records.',
   nut: 'Touche « Ajouter » pour chercher un aliment, ou scanne le code-barres. Tes aliments récents s’ajoutent en un geste.',

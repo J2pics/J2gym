@@ -67,11 +67,14 @@ function aiError(st, d) {
   const e = new AIErr(code, m); e.status = st; e.why = why; return e;
 }
 const pickText = d => { const c = d.candidates && d.candidates[0]; return ((c && c.content && c.content.parts) || []).filter(p => !p.thought).map(p => p.text || '').join(''); };
+/* v31 : appels de fonctions (le coach agit dans l'app) */
+const pickCalls = d => { const c = d.candidates && d.candidates[0]; return ((c && c.content && c.content.parts) || []).filter(p => p.functionCall && p.functionCall.name).map(p => ({ name: String(p.functionCall.name), args: p.functionCall.args && typeof p.functionCall.args === 'object' ? p.functionCall.args : {} })); };
 /* un appel. Avec onText : réponse en direct (streaming). Minuterie « horloge murale » vérifiée chaque seconde :
    sur iPhone, une app passée en arrière-plan gèle ses minuteries, et une requête peut ne jamais revenir. */
 async function call(model, body, key, o = {}) {
   const ctl = new AbortController(), stream = !!o.onText, ext = o.signal;
   let why = '', last = Date.now(), limit = o.wait || 40000, text = '';
+  const calls = [];
   const stop = w => { if (!why) { why = w; ctl.abort(); } };
   const onExt = () => stop('cancel');
   if (ext) { if (ext.aborted) stop('cancel'); else ext.addEventListener('abort', onExt); }
@@ -80,9 +83,9 @@ async function call(model, body, key, o = {}) {
     const r = await fetch(API + 'models/' + model + (stream ? ':streamGenerateContent?alt=sse' : ':generateContent'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctl.signal });
     if (!r.ok) { const t = await r.text().catch(() => ''); let d = {}; try { d = JSON.parse(t.replace(/^\s*data:\s*/, '')); } catch (e) { /* page d'erreur */ } throw aiError(r.status, d); }
     if (!stream) {
-      const d = await r.json(); text = pickText(d).trim();
-      if (!text) { const c = d.candidates && d.candidates[0]; throw new AIErr('empty', (d.promptFeedback && d.promptFeedback.blockReason) || (c && c.finishReason) || ''); }
-      return text;
+      const d = await r.json(); text = pickText(d).trim(); calls.push(...pickCalls(d));
+      if (!text && !calls.length) { const c = d.candidates && d.candidates[0]; throw new AIErr('empty', (d.promptFeedback && d.promptFeedback.blockReason) || (c && c.finishReason) || ''); }
+      return o.full ? { text, calls } : text;
     }
     last = Date.now(); limit = o.idle || 35000;
     const rd = r.body.getReader(), dec = new TextDecoder();
@@ -92,6 +95,7 @@ async function call(model, body, key, o = {}) {
       let d; try { d = JSON.parse(ln.slice(5)); } catch (e) { return; }
       if (d.error) throw aiError(d.error.code || 500, d);
       const t = pickText(d); if (t) { text += t; o.onText(text); }
+      calls.push(...pickCalls(d));
       const c = d.candidates && d.candidates[0]; if (c && c.finishReason) fin = c.finishReason;
       if (d.promptFeedback && d.promptFeedback.blockReason) fin = d.promptFeedback.blockReason;
     };
@@ -102,8 +106,8 @@ async function call(model, body, key, o = {}) {
       let i; while ((i = buf.indexOf('\n')) >= 0) { eat(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
     }
     eat(buf.trim());
-    if (!text.trim()) throw new AIErr('empty', fin);
-    return text.trim();
+    if (!text.trim() && !calls.length) throw new AIErr('empty', fin);
+    return o.full ? { text: text.trim(), calls } : text.trim();
   } catch (e) {
     let err = why ? new AIErr(why) : e instanceof AIErr ? e : e && e.name === 'AbortError' ? new AIErr('cancel') : new AIErr('net', e && e.message);
     if (text.trim() && err.code !== 'empty') err.partial = text.trim();
@@ -122,10 +126,11 @@ function modelOrder(ai) {
   const L = [...first, ...MODELS].filter((m, i, a) => m && a.indexOf(m) === i && (!av || av.includes(m) || /latest$/.test(m)));
   return L.length ? L : MODELS.slice();
 }
-async function gemini({ system, parts, history = [], schema = null, onText = null, onStatus = null, signal = null, wait = 30000 }) {
+async function gemini({ system, parts, history = [], schema = null, onText = null, onStatus = null, signal = null, wait = 30000, tools = null }) {
   const ai = D().ai; if (!ai || !ai.key) throw new AIErr('nokey');
   const base = { contents: [...history, { role: 'user', parts }] };
   if (system) base.systemInstruction = { parts: [{ text: system }] };
+  if (tools) { base.tools = tools; base.toolConfig = { functionCallingConfig: { mode: 'AUTO' } }; }
   const order = modelOrder(ai), t0 = Date.now();
   let last = null, slow = 0, odd = 0;
   for (let i = 0; i < order.length; i++) {
@@ -134,7 +139,7 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
     const th = thinkCfg(m); if (th) gc.thinkingConfig = th;
     const body = Object.keys(gc).length ? { ...base, generationConfig: gc } : base;
     try {
-      const t = await call(m, body, ai.key, { onText: schema ? null : onText, signal, wait: slow ? 25000 : wait });
+      const t = await call(m, body, ai.key, { onText: schema ? null : onText, signal, wait: slow ? 25000 : wait, full: !!tools });
       const out = schema ? parseJSON(t) : t;   /* JSON coupé ou illisible : on essaie un autre modèle (plus bas) */
       if (ai.model !== m) { ai.model = m; J.save(); }
       return out;
@@ -381,7 +386,10 @@ function context() {
     pesees: db.weights.slice(-10).map(w => new Date(w.t).toISOString().slice(0, 10) + ' : ' + w.kg + ' kg'),
     seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', ')),
     ...(db.mob && Array.isArray(db.mob.log) && db.mob.log.length && J.mob ? { echauffements_etirements_recents: db.mob.log.slice(-6).map(x => { const r = J.mob.RT.find(y => y.id === x.id); return new Date(x.t).toISOString().slice(0, 10) + ' : ' + (r ? (r.g === 'w' ? 'échauffement ' : 'étirements ') + r.n : x.id) + ' (' + Math.max(1, Math.round(x.s / 60)) + ' min)'; }) } : {}),
-    ...movesCtx(), ...ranksCtx(), ...planCtx()
+    ...movesCtx(), ...ranksCtx(), ...planCtx(),
+    jour_de_la_semaine: WD[(new Date().getDay() + 6) % 7],
+    ...(J.suivi ? J.suivi.ctx() : {}),
+    ...(J.photos && J.photos.count ? { photos_progression: `${J.photos.count} photos, ${J.photos.dates().length} dates, dernières le ${J.photos.dates()[0]}` } : {})
   };
 }
 /* maxes notés à la main + planning de la semaine */
@@ -414,6 +422,178 @@ function ranksCtx() {
   const r = R.ranks(), T = R.TN, t = v => T[R.tierOf(v)];
   return { rangs_maitrise: { general: t(r.sc.g), force: t(r.sc.f) + (r.best.f ? ' (' + r.best.f.hl + ')' : ''), poids_du_corps: t(r.sc.p) + (r.best.p ? ' (' + r.best.p.hl + ')' : ''), cardio: t(r.sc.c) + (r.best.c ? ' (' + r.best.c.hl + ')' : ''), regularite: t(r.sc.r) + (r.best.r ? ' (' + r.best.r.hl + ')' : ''), echelle: T.slice(1).join(' < ') } };
 }
+/* ---------- le coach agit dans l'app (v31 : « quand on parle de choses avec le coach, il peut interagir avec l'application pour
+   effectuer des modifications ») : fonctions Gemini (function calling). Chaque action proposée s'affiche dans la bulle et la personne
+   la valide d'un geste (« Appliquer ») ; ouvrir une page ou lancer un échauffement guidé = un bouton. Les valeurs sont revérifiées
+   au moment d'appliquer (bornes, dates, minimum de calories). ---------- */
+const WD = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const PAGES = { accueil: 'home', nutrition: 'nut', bilan: 'bilan', corps: 'body', photos: 'photos', plan_seche: 'objectif', planning: 'plan', programmes: 'prog', echauffements: 'mob', etirements: 'mob/s', seances: 'hist', exercices: 'ex', rangs: 'rang', depense_du_jour: 'dep', jeune: 'jeune', reglages: 'set', profil: 'profil', comprendre: 'savoir' };
+const PAGE_N = { home: 'Accueil', nut: 'Nutrition', bilan: 'Bilan', body: 'Corps', photos: 'Photos', objectif: 'Plan de sèche', plan: 'Planning', prog: 'Programmes', mob: 'Échauffements', 'mob/s': 'Étirements', hist: 'Séances', ex: 'Exercices', rang: 'Rangs', dep: 'Dépense du jour', jeune: 'Jeûne', set: 'Réglages', profil: 'Profil', savoir: 'Comprendre' };
+const MEALK = { 'petit-dejeuner': 'pdj', dejeuner: 'dej', collation: 'col', diner: 'din' };
+const T_ = (type, description, x = {}) => ({ type, ...(description ? { description } : {}), ...x });
+const O_ = (properties, required = []) => ({ type: 'OBJECT', properties, ...(required.length ? { required } : {}) });
+const DATE_P = T_('STRING', 'AAAA-MM-JJ ; sans précision : aujourd’hui');
+class ToolErr extends Error {}
+const bad = m => { throw new ToolErr(m); };
+const numA = (v, lo, hi, what) => { const x = +v; if (v == null || v === '' || !isFinite(x) || x < lo || x > hi) bad(`${what} hors limites`); return x; };
+function dayArg(s) {
+  const t = N().dkey(Date.now()); if (!s) return t;
+  if (!/^\d{4}-\d\d-\d\d$/.test(String(s))) bad('date illisible');
+  if (s > t) bad('date dans le futur'); if (N().fromKey(s) < Date.now() - 62 * 864e5) bad('date trop ancienne');
+  return s;
+}
+const dTxt = k => k === N().dkey(Date.now()) ? 'aujourd’hui' : k === N().dkey(Date.now() - 864e5) ? 'hier' : DF().short.format(N().fromKey(k));
+const DF = () => J.DF;
+const floorK = () => D().profile && D().profile.sex === 'f' ? 1200 : 1500;
+const restS = v => v < 60 ? v + ' s' : v % 60 ? `${Math.floor(v / 60)} min ${String(v % 60).padStart(2, '0')}` : v / 60 + ' min';
+const TOOLS = {
+  definir_objectif_calories: { l: 'Objectif calories', d: 'Change l’objectif de calories par jour. mode « calcule » : calculé par l’app (dépense × phase) ; « perso » : un nombre fixe.',
+    p: O_({ mode: T_('STRING', '', { enum: ['calcule', 'perso'] }), kcal: T_('NUMBER', 'kcal par jour (mode perso)'), suivre_depense_du_jour: T_('BOOLEAN', 'ajouter chaque jour les pas et le sport notés') }, ['mode']),
+    prep: a => {
+      const G = D().goal || {}, daily = typeof a.suivre_depense_du_jour === 'boolean' ? a.suivre_depense_du_jour : !!G.daily;
+      if (a.mode === 'perso') { const k = Math.round(numA(a.kcal, 800, 6000, 'kcal') / 10) * 10; if (k < floorK()) bad(`moins de ${fk(floorK())} kcal par jour : trop bas`);
+        return { txt: `Objectif : ${fk(k)} kcal par jour${daily ? ' + pas et sport du jour' : ''}`, run: () => { D().goal = { mode: 'perso', kcal: k, daily }; return `objectif ${k} kcal`; } }; }
+      return { txt: `Objectif calculé par l’app${daily ? ', avec la dépense du jour' : ''}`, run: () => { D().goal = { mode: 'auto', kcal: G.kcal || null, daily }; const t = N().targets(); return 'objectif calculé : ' + (t ? t.kcal + ' kcal' : '?'); } };
+    } },
+  changer_phase: { l: 'Phase', d: 'Démarre ou change la phase : sèche, maintien ou prise de masse. Rythme en sèche : douce (−10 %), normale (−20 %), forte (−25 %) ; en masse : legere (+5 %), normale (+10 %), forte (+15 %). Pour une sèche avec une date, utilise plutôt planifier_seche.',
+    p: O_({ type: T_('STRING', '', { enum: ['seche', 'maintien', 'masse'] }), rythme: T_('STRING', '', { enum: ['douce', 'legere', 'normale', 'forte'] }), poids_vise_kg: T_('NUMBER', '') }, ['type']),
+    prep: a => {
+      const P = N().PH[a.type]; if (!P || !N().PICK.includes(a.type)) bad('phase inconnue');
+      let r = a.rythme || 'normale'; if (a.type === 'seche' && r === 'legere') r = 'douce'; if (a.type === 'masse' && r === 'douce') r = 'legere'; if (!P.rates[r]) r = 'normale';
+      const tk = a.poids_vise_kg != null && a.type !== 'maintien' ? r1(numA(a.poids_vise_kg, 30, 300, 'poids visé')) : null;
+      return { txt: `Phase : ${P.l}${a.type !== 'maintien' ? ` · ${P.rates[r][1].toLowerCase()} (${P.rates[r][2]})` : ''}${tk ? ` · objectif ${fk(tk)} kg` : ''}`,
+        run: () => { const db = D(), ph = db.phase, kg = N().kgNow();
+          if (ph && ph.type === a.type) { ph.rate = r; for (const x of ['pct', 'pace', 'end', 'breaks', 'brkN']) delete ph[x]; if (tk != null) ph.targetKg = tk; }
+          else { if (ph) db.phases.push({ ...ph, end: Date.now(), endKg: kg }); db.phase = { id: uid(), type: a.type, rate: r, start: Date.now(), startKg: kg, targetKg: tk }; }
+          const t = N().targets(); return `${P.l} : ${t ? t.kcal + ' kcal par jour' : ''}`; } };
+    } },
+  planifier_seche: { l: 'Plan de sèche', d: 'Plan de sèche (ou de prise de masse) avec un poids visé et une date de fin OU un rythme en % du poids par semaine. L’app calcule le déficit, les calories et place les pauses diète. Repère : 0,5 à 1 % par semaine en sèche, 0,25 à 0,5 % en prise de masse.',
+    p: O_({ poids_vise_kg: T_('NUMBER', ''), date_fin: T_('STRING', 'AAAA-MM-JJ, au moins 2 semaines plus tard'), rythme_pct_semaine: T_('NUMBER', 'ex. 0.5, 0.75 ou 1'), pauses: T_('STRING', '', { enum: ['aucune', 'toutes_les_4_semaines', 'tous_les_2_mois'] }), apres: T_('STRING', 'à la fin de la sèche', { enum: ['remontee', 'maintien'] }) }, ['poids_vise_kg']),
+    prep: a => {
+      const S = J.suivi; if (!S) bad('indisponible');
+      const tk = r1(numA(a.poids_vise_kg, 30, 300, 'poids visé'));
+      const o = { target: tk, after: a.apres === 'maintien' ? 'maintien' : 'reverse', brk: { aucune: 0, toutes_les_4_semaines: 3, tous_les_2_mois: 8 }[a.pauses] ?? null };
+      if (a.date_fin) { if (!/^\d{4}-\d\d-\d\d$/.test(String(a.date_fin)) || a.date_fin < N().dkey(Date.now() + 14 * 864e5)) bad('date de fin trop proche (2 semaines minimum)'); o.mode = 'date'; o.date = a.date_fin; }
+      else { o.mode = 'pace'; if (a.rythme_pct_semaine != null) o.pace = Math.round(numA(a.rythme_pct_semaine, 0.1, 1.5, 'rythme') * 100) / 100; }
+      const c = S.planFor(o, false); if (!c) bad('profil incomplet'); if (c.none) bad('poids visé trop proche du poids actuel');
+      if (c.lvl === 'trop') bad(`rythme trop rapide (${fk(Math.round(c.pace * 100) / 100)} % par semaine) : vise plutôt le ${DF().short.format(c.sugg)}`);
+      return { txt: `Plan : ${c.type === 'seche' ? 'perdre' : 'prendre'} ${fk(r1(c.delta))} kg d’ici le ${DF().short.format(c.end)} · ${S.LVL[c.type][c.lvl][0].toLowerCase()} (${fk(Math.round(c.pace * 100) / 100)} % par semaine) · ${fk(c.kcal)} kcal par jour${c.brkN ? ' · avec pauses diète' : ''}`,
+        run: () => { const r = S.planFor(o, true); if (!r) bad('plan impossible'); return `plan enregistré : ${r.kcal} kcal par jour jusqu’au ${N().dkey(r.end)}`; } };
+    } },
+  demarrer_reverse_diet: { l: 'Remontée (reverse diet)', d: 'Fin de sèche : remonte les calories par paliers chaque semaine jusqu’au maintien, sur 2 à 8 semaines.', p: O_({ semaines: T_('NUMBER', '2 à 8') }),
+    prep: a => { const w = a.semaines != null ? Math.round(numA(a.semaines, 2, 8, 'semaines')) : 4; if (!N().targets()) bad('profil incomplet');
+      return { txt: `Remontée des calories sur ${w} semaines jusqu’au maintien`, run: () => { const r = J.suivi.revBegin(w); if (!r) bad('profil incomplet'); return `remontée de ${r.from} à ${r.to} kcal sur ${r.weeks} semaines`; } }; } },
+  pause_diete: { l: 'Pause diète', d: 'Pause diète pendant une sèche : calories au maintien 1 ou 2 semaines à partir d’aujourd’hui.', p: O_({ semaines: T_('NUMBER', '1 ou 2') }),
+    prep: a => { const ph = D().phase; if (!ph || ph.type !== 'seche') bad('pas de sèche en cours'); const w = a.semaines != null ? Math.round(numA(a.semaines, 1, 2, 'semaines')) : 1;
+      return { txt: `Pause diète de ${plural(w, 'semaine')} (calories au maintien)`, run: () => { J.suivi.addBreak(w); return 'pause diète enregistrée'; } }; } },
+  noter_poids: { l: 'Pesée', d: 'Note une pesée (kg).', p: O_({ kg: T_('NUMBER', ''), date: DATE_P }, ['kg']),
+    prep: a => { const kg = r1(numA(a.kg, 25, 350, 'poids')), k = dayArg(a.date); return { txt: `Pesée : ${fk(kg)} kg (${dTxt(k)})`, run: () => { N().addWeight(kg, k === N().dkey(Date.now()) ? Date.now() : N().fromKey(k) + 8 * 3600e3); return 'pesée notée'; } }; } },
+  ajouter_aliments: { l: 'Repas', d: 'Ajoute au journal ce que la personne a mangé, une ligne par aliment, avec les valeurs POUR LA QUANTITÉ MANGÉE (estime si besoin, sans oublier l’huile, le beurre et les sauces).',
+    p: O_({ repas: T_('STRING', '', { enum: ['petit-dejeuner', 'dejeuner', 'collation', 'diner'] }), date: DATE_P,
+      aliments: { type: 'ARRAY', items: O_({ nom: T_('STRING', ''), grammes: T_('NUMBER', ''), kcal: T_('NUMBER', ''), proteines: T_('NUMBER', 'g'), glucides: T_('NUMBER', 'g'), lipides: T_('NUMBER', 'g'), fibres: T_('NUMBER', 'g') }, ['nom', 'grammes', 'kcal', 'proteines', 'glucides', 'lipides']) } }, ['aliments']),
+    prep: a => {
+      const k = dayArg(a.date), meal = MEALK[a.repas] || N().mealNow();
+      const L = (Array.isArray(a.aliments) ? a.aliments : []).slice(0, 15).map(x => { const g = Math.round(numA(x.grammes, 1, 2000, 'quantité')), kcal = Math.round(numA(x.kcal, 0, 3000, 'kcal')), m = s => r1(Math.max(0, Math.min(+x[s] || 0, g)));
+        return { nom: String(x.nom || '').trim().slice(0, 60) || 'Aliment', g, kcal, p: m('proteines'), c: m('glucides'), f: m('lipides'), fi: x.fibres != null && isFinite(+x.fibres) ? m('fibres') : null }; });
+      if (!L.length) bad('aucun aliment');
+      const tot = L.reduce((s, x) => s + x.kcal, 0), ml = (N().MEALS.find(x => x[0] === meal) || [meal, 'Repas'])[1];
+      return { txt: `${ml} (${dTxt(k)}) : ${L.map(x => `${x.nom} ${fk(x.g)} g`).join(', ')} · ${fk(tot)} kcal`,
+        run: () => { for (const x of L) { const q = 100 / x.g, per = { kcal: Math.round(x.kcal * q), p: r1(x.p * q), c: r1(x.c * q), f: r1(x.f * q), ...(x.fi != null ? { fi: r1(x.fi * q) } : {}) }; N().addFood(k, { name: x.nom, brand: 'noté par le coach', src: 'ia', per }, x.g, meal, null, { noRecent: true }); } return `${L.length} aliment(s), ${tot} kcal`; } };
+    } },
+  ajouter_eau: { l: 'Eau', d: 'Ajoute de l’eau bue (ml).', p: O_({ ml: T_('NUMBER', ''), date: DATE_P }, ['ml']),
+    prep: a => { const ml = Math.round(numA(a.ml, 50, 5000, 'eau')), k = dayArg(a.date); return { txt: `Eau : + ${fk(Math.round(ml / 10) / 100)} L (${dTxt(k)})`, run: () => { const W = D().water; W[k] = Math.min(10000, (W[k] || 0) + ml); return 'eau notée'; } }; } },
+  noter_sommeil: { l: 'Sommeil', d: 'Note la durée (heures) et la qualité (1 à 5) de la nuit qui finit ce matin-là.', p: O_({ heures: T_('NUMBER', ''), qualite: T_('NUMBER', '1 à 5'), date: DATE_P }, ['heures']),
+    prep: a => { const h = Math.round(numA(a.heures, 1, 16, 'heures') * 4) / 4, q = a.qualite != null ? Math.round(numA(a.qualite, 1, 5, 'qualité')) : 0, k = dayArg(a.date);
+      return { txt: `Sommeil : ${J.suivi.hTxt(h)}${q ? ` · qualité ${q}/5` : ''} (${dTxt(k)})`, run: () => { const S = J.suivi.SL(); S[k] = { h, ...(q ? { q } : S[k] && S[k].q ? { q: S[k].q } : {}) }; return 'sommeil noté'; } }; } },
+  noter_ressenti: { l: 'Ressenti', d: 'Note le ressenti du jour de 1 (très bas) à 5 (très haut) : énergie, faim, humeur, stress.', p: O_({ energie: T_('NUMBER', ''), faim: T_('NUMBER', ''), humeur: T_('NUMBER', ''), stress: T_('NUMBER', ''), date: DATE_P }),
+    prep: a => { const k = dayArg(a.date), K = { energie: 'en', faim: 'fa', humeur: 'hu', stress: 'st' }, o = {}; for (const [n, x] of Object.entries(K)) if (a[n] != null) o[x] = Math.round(numA(a[n], 1, 5, n)); if (!Object.keys(o).length) bad('rien à noter');
+      return { txt: `Ressenti (${dTxt(k)}) : ${Object.entries(o).map(([x, v]) => `${{ en: 'énergie', fa: 'faim', hu: 'humeur', st: 'stress' }[x]} ${v}/5`).join(', ')}`, run: () => { const F = J.suivi.FE(); F[k] = { ...(F[k] || {}), ...o }; return 'ressenti noté'; } }; } },
+  noter_pas: { l: 'Pas', d: 'Note le nombre de pas d’une journée.', p: O_({ pas: T_('NUMBER', ''), date: DATE_P }, ['pas']),
+    prep: a => { const n = Math.round(numA(a.pas, 0, 100000, 'pas')), k = dayArg(a.date); return { txt: `Pas : ${fk(n)} (${dTxt(k)})`, run: () => { const M = D().moves, m = M[k] || (M[k] = { steps: 0, acts: [] }); m.steps = n; J.hook('movesChanged'); return 'pas notés'; } }; } },
+  ajouter_activite: { l: 'Activité', d: 'Ajoute une activité sportive faite en dehors des séances de muscu de l’app (foot, course, vélo…).',
+    p: O_({ sport: T_('STRING', '', { enum: J.moves ? J.moves.ACTS.map(x => x[0]) : ['autre'] }), minutes: T_('NUMBER', ''), km: T_('NUMBER', 'si course, marche, vélo…'), intensite: T_('STRING', '', { enum: ['tranquille', 'normale', 'a_fond'] }), date: DATE_P }, ['sport', 'minutes']),
+    prep: a => { const MV = J.moves; if (!MV || !MV.A_BY[a.sport]) bad('sport inconnu'); const A = MV.A_BY[a.sport], min = Math.round(numA(a.minutes, 1, 600, 'durée')), k = dayArg(a.date);
+      const km = A[4] && a.km ? Math.round(numA(a.km, 0.1, 300, 'distance') * 100) / 100 : 0, rec = { id: uid(), k: a.sport, min, int: { tranquille: 'leg', normale: 'mod', a_fond: 'fort' }[a.intensite] || 'mod', t: Date.now(), ...(km ? { km } : {}) };
+      return { txt: `${A[1]} : ${min} min${km ? ` · ${fk(km)} km` : ''} (${dTxt(k)}) · ≈ ${fk(MV.actKcal(rec))} kcal`, run: () => { const M = D().moves, m = M[k] || (M[k] = { steps: 0, acts: [] }); if (!Array.isArray(m.acts)) m.acts = []; m.acts.push({ ...rec, id: uid() }); J.hook('movesChanged'); return 'activité ajoutée'; } }; } },
+  creer_routine: { l: 'Routine', d: 'Crée une routine (séance type) avec ses exercices, séries, répétitions et repos ; option : la mettre certains jours dans le planning.',
+    p: O_({ nom: T_('STRING', ''), exercices: { type: 'ARRAY', items: O_({ nom: T_('STRING', 'nom français courant'), muscle: T_('STRING', 'muscle principal', { enum: Object.keys(J.M).filter(m => m !== 'cardio') }), materiel: T_('STRING', '', { enum: Object.keys(J.EQ) }), series: T_('NUMBER', ''), reps: T_('STRING', 'ex. « 8-12 », « 5 » ou « 30 s »'), repos_s: T_('NUMBER', '0 = repos par défaut') }, ['nom', 'muscle', 'series', 'reps']) },
+      jours: { type: 'ARRAY', items: T_('STRING', '', { enum: WD }) } }, ['nom', 'exercices']),
+    prep: a => {
+      const nom = String(a.nom || '').trim().slice(0, 40) || 'Routine du coach';
+      const L = (Array.isArray(a.exercices) ? a.exercices : []).slice(0, 15).map(x => { const n = String(x.nom || '').trim().slice(0, 50); if (!n) return null;
+        const same = D().exercises.find(e => J.norm(e.name) === J.norm(n)), e = same || J.searchEx(n)[0] || null;
+        return { n, e, muscle: J.M[x.muscle] && x.muscle !== 'cardio' ? x.muscle : 'abdos', eq: J.EQ[x.materiel] ? x.materiel : 'halteres', sets: Math.round(Math.min(10, Math.max(1, +x.series || 3))), reps: String(x.reps ?? '').trim().slice(0, 12), rest: +x.repos_s > 0 ? Math.round(Math.min(600, Math.max(15, +x.repos_s))) : 0 }; }).filter(Boolean);
+      if (!L.length) bad('aucun exercice');
+      const days = [...new Set((Array.isArray(a.jours) ? a.jours : []).map(d => WD.indexOf(String(d).toLowerCase())).filter(i => i >= 0))];
+      return { txt: `Routine « ${nom} » : ${L.map(x => `${x.e ? x.e.name : x.n + ' (nouvel exercice)'} ${x.sets}×${x.reps || '?'}`).join(', ')}${days.length ? ` · au planning le ${days.map(i => WD[i]).join(', ')}` : ''}`,
+        run: () => { const db = D();
+          const items = L.map(x => { let id = x.e && db.exercises.some(e => e.id === x.e.id) ? x.e.id : null;
+            if (!id) { const same = db.exercises.find(e => J.norm(e.name) === J.norm(x.n)); if (same) id = same.id; else { id = 'c-' + uid(); db.exercises.push({ id, name: x.n, muscle: x.muscle, equip: x.eq, type: x.eq === 'pdc' ? 'bw' : 'wr', rest: null, custom: true, note: '' }); J.bumpRev(); } }
+            return { ex: id, sets: x.sets, reps: x.reps, ...(x.rest ? { rest: x.rest } : {}) }; });
+          const r = { id: uid(), name: nom, items }; db.routines.push(r);
+          if (days.length) { const P = db.plan; for (const i of days) P.week[i].push({ k: 'r', id: r.id }); if (!P.since) P.since = N().dkey(Date.now()); }
+          return `routine « ${nom} » créée`; } };
+    } },
+  planifier_seance: { l: 'Planning', d: 'Ajoute au planning de la semaine type une routine existante (par son nom) ou une séance libre, un jour donné.',
+    p: O_({ jour: T_('STRING', '', { enum: WD }), routine: T_('STRING', 'nom exact d’une routine de la personne, ou « libre »') }, ['jour', 'routine']),
+    prep: a => { const i = WD.indexOf(String(a.jour || '').toLowerCase()); if (i < 0) bad('jour inconnu'); const q = J.norm(String(a.routine || '')), R = D().routines;
+      const r = /^(seance )?libre$/.test(q) ? null : R.find(x => J.norm(x.name) === q) || R.find(x => q && (J.norm(x.name).includes(q) || q.includes(J.norm(x.name))));
+      if (!r && !/libre/.test(q)) bad('routine introuvable');
+      return { txt: `Planning : ${r ? r.name : 'séance libre'} le ${WD[i]}`, run: () => { const P = D().plan, it = r ? { k: 'r', id: r.id } : { k: 'f' }; if (!P.week[i].some(x => x.k === it.k && x.id === it.id)) P.week[i].push(it); if (!P.since) P.since = N().dkey(Date.now()); return 'planning mis à jour'; } }; } },
+  regler_repos: { l: 'Repos', d: 'Règle les temps de repos par défaut entre les séries, en secondes (avec charge, et au poids du corps).', p: O_({ avec_charge_s: T_('NUMBER', ''), poids_du_corps_s: T_('NUMBER', '') }),
+    prep: a => { const o = {}; if (a.avec_charge_s != null) o.rest = Math.round(numA(a.avec_charge_s, 15, 600, 'repos')); if (a.poids_du_corps_s != null) o.restBw = Math.round(numA(a.poids_du_corps_s, 15, 600, 'repos')); if (!Object.keys(o).length) bad('rien à changer');
+      return { txt: `Repos par défaut : ${[o.rest ? restS(o.rest) + ' avec charge' : '', o.restBw ? restS(o.restBw) + ' au poids du corps' : ''].filter(Boolean).join(', ')}`, run: () => { Object.assign(D().settings, o); return 'repos réglés'; } }; } },
+  ajouter_mesures: { l: 'Mesures', d: 'Note des mensurations en cm (tour de taille au nombril, hanches, poitrine, bras contracté, cuisse).', p: O_({ tour_de_taille: T_('NUMBER', ''), hanches: T_('NUMBER', ''), poitrine: T_('NUMBER', ''), bras: T_('NUMBER', ''), cuisse: T_('NUMBER', '') }),
+    prep: a => { const K = { tour_de_taille: 'waist', hanches: 'hips', poitrine: 'chest', bras: 'arm', cuisse: 'thigh' }, rec = {}; for (const [n, x] of Object.entries(K)) if (a[n] != null) rec[x] = r1(numA(a[n], 15, 250, n)); if (!Object.keys(rec).length) bad('aucune mesure');
+      return { txt: `Mesures : ${Object.entries(rec).map(([x, v]) => `${N().MS.find(m => m[0] === x)[1].toLowerCase()} ${fk(v)} cm`).join(', ')}`, run: () => { const L = D().measures, t = Date.now(), i = L.findIndex(x => J.dayStart(x.t) === J.dayStart(t)); if (i >= 0) L[i] = { ...L[i], ...rec }; else L.push({ t, ...rec }); return 'mesures notées'; } }; } },
+  ouvrir_page: { l: 'Page', nav: true, d: 'Affiche un bouton pour ouvrir une page de l’app.', p: O_({ page: T_('STRING', '', { enum: Object.keys(PAGES) }) }, ['page']),
+    prep: a => { const to = PAGES[a.page]; if (!to) bad('page inconnue'); return { txt: `Ouvrir : ${PAGE_N[to]}`, to }; } },
+  lancer_guidage: { l: 'Échauffement guidé', nav: true, d: 'Affiche un bouton pour lancer un échauffement ou des étirements guidés (bonhomme animé, minuteur).',
+    p: O_({ id: T_('STRING', '', { enum: J.mob ? J.mob.RT.map(r => r.id) : ['w-express'] }) }, ['id']),
+    prep: a => { const r = J.mob && J.mob.RT.find(x => x.id === a.id); if (!r) bad('routine inconnue'); return { txt: `${r.g === 'w' ? 'Échauffement' : 'Étirements'} : ${r.n}`, go: r.id }; } }
+};
+const DECL = [{ functionDeclarations: Object.entries(TOOLS).map(([name, t]) => ({ name, description: t.d, parameters: t.p })) }];
+Object.assign(J.A, {
+  cApply: el => applyActs(+el.dataset.m),
+  cRefuse: el => { const m = D().coach[+el.dataset.m]; if (!m || !m.acts) return; for (const a of m.acts) if (a.s === 'p') a.s = 'no'; J.save(true); J.render(); },
+  cTog: el => { const m = D().coach[+el.dataset.m], a = m && m.acts && m.acts[+el.dataset.j]; if (!a || a.s !== 'p') return; a.on = !a.on; el.classList.toggle('on', a.on); el.setAttribute('aria-pressed', a.on); el.querySelector('i').textContent = a.on ? '✓' : ''; J.save(); },
+  cNav: el => { const m = D().coach[+el.dataset.m], a = m && m.acts && m.acts[+el.dataset.j]; if (!a) return; if (a.go) J.A.mvGo({ dataset: { id: a.go } }); else if (a.to) J.go(a.to); }
+});
+const COACH_TOOLS = `\n\nTu peux AGIR dans l'app avec les fonctions fournies : noter un repas, une pesée, le sommeil, le ressenti, l'eau, les pas, une activité, des mensurations ; changer l'objectif de calories ou la phase ; planifier une sèche avec une date (l'app calcule le déficit), une pause diète ou une remontée (reverse diet) ; créer une routine et la mettre au planning ; régler les repos ; ouvrir une page ou lancer un échauffement guidé.
+- Appelle une fonction quand la personne te le demande, accepte ta proposition, ou te raconte quelque chose à noter (« j'ai mangé… », « j'ai dormi 6 h », « je pèse 78,4 »). Dans le doute, propose avec une question au lieu d'agir.
+- Chaque action s'affiche avec un bouton « Appliquer » : rien n'est changé sans son accord. Écris aussi une phrase courte qui dit ce que tu proposes et pourquoi.
+- Pour un repas : estime les quantités et les valeurs pour la quantité mangée (protéines, glucides, lipides, fibres), sans oublier l'huile, le beurre et les sauces.
+- Sans date précisée, c'est aujourd'hui (date fournie dans les données). Utilise les noms exacts de ses routines.`;
+function prepAct(c) {
+  const t = TOOLS[c.name];
+  if (!t) return { n: c.name, a: c.args, s: 'bad', txt: 'Action inconnue', r: c.name };
+  try { const p = t.prep(c.args || {}); return { n: c.name, a: c.args || {}, s: t.nav ? 'nav' : 'p', on: true, txt: p.txt, ...(p.to ? { to: p.to } : {}), ...(p.go ? { go: p.go } : {}) }; }
+  catch (e) { return { n: c.name, a: c.args || {}, s: 'bad', txt: t.l, r: e instanceof ToolErr ? e.message : 'erreur' }; }
+}
+const ST_TXT = { ok: 'fait', no: 'refusé', bad: 'impossible', err: 'erreur', p: 'en attente', nav: 'bouton affiché' };
+function actsHtml(m, i) {
+  const A = m.acts; if (!Array.isArray(A) || !A.length) return '';
+  const pend = A.some(a => a.s === 'p'), writes = A.filter(a => a.s !== 'nav');
+  const row = (a, j) => a.s === 'nav' ? '' : a.s === 'p'
+    ? `<button class="ca${a.on ? ' on' : ''}" data-act="cTog" data-m="${i}" data-j="${j}" aria-pressed="${!!a.on}"><i aria-hidden="true">${a.on ? '✓' : ''}</i><span>${esc(a.txt)}</span></button>`
+    : `<div class="ca ${a.s}"><i aria-hidden="true">${a.s === 'ok' ? '✓' : a.s === 'no' ? '–' : '!'}</i><span>${esc(a.txt)}${a.s === 'bad' || a.s === 'err' ? `<small>${a.s === 'bad' ? 'Impossible' : 'Erreur'} : ${esc(a.r || '')}</small>` : a.s === 'no' ? '<small>Non appliqué</small>' : ''}</span></div>`;
+  return `<div class="cacts">${writes.length ? `<p class="cah">${pend ? (writes.length > 1 ? 'Le coach propose (décoche ce que tu ne veux pas)' : 'Le coach propose') : 'Actions'}</p>${A.map(row).join('')}` : ''}
+    ${pend ? `<div class="cab"><button class="btn plain sm" data-act="cApply" data-m="${i}">Appliquer</button><button class="ghost sm" data-act="cRefuse" data-m="${i}">Non merci</button></div>` : ''}
+    ${A.some(a => a.s === 'nav') ? `<div class="mact">${A.map((a, j) => a.s === 'nav' ? `<button class="chip" data-act="cNav" data-m="${i}" data-j="${j}">${esc(a.txt)} ›</button>` : '').join('')}</div>` : ''}</div>`;
+}
+function applyActs(i) {
+  const m = D().coach[i]; if (!m || !Array.isArray(m.acts)) return;
+  let ok = 0, ko = 0;
+  if (J.suivi && m.acts.some(a => a.s === 'p' && a.on && /objectif|phase|seche|reverse|pause/.test(a.n))) J.suivi.freezePast();
+  for (const a of m.acts) {
+    if (a.s !== 'p') continue;
+    if (!a.on) { a.s = 'no'; continue; }
+    try { const p = TOOLS[a.n].prep(a.a || {}); a.txt = p.txt; a.r = p.run() || ''; a.s = 'ok'; ok++; }
+    catch (e) { a.s = 'err'; a.r = e instanceof ToolErr ? e.message : 'erreur inattendue'; ko++; if (!(e instanceof ToolErr)) console.warn(e); }
+  }
+  J.bumpRev(); J.save(true); J.render();
+  J.toast(ko ? `${ok ? plural(ok, 'action') + ' faite' + (ok > 1 ? 's' : '') + ', ' : ''}${plural(ko, 'erreur')}` : ok ? (ok > 1 ? `${ok} changements faits ✓` : 'C’est fait ✓') : 'Rien n’a été changé');
+}
 let busy = false, live = null, liveRaf = 0;
 function md(t) {
   const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*(?!\s)([^*]+?)\*(?=[\s).,!?:;]|$)/g, '$1<i>$2</i>');
@@ -427,7 +607,7 @@ function md(t) {
   }
   return out + (list ? '</ul>' : '');
 }
-const SUGG = ['Analyse ma semaine d’entraînement', 'Combien de protéines je dois manger\u00a0?', 'Que manger ce soir pour finir mes macros\u00a0?', 'Je stagne au développé couché, que faire\u00a0?', 'Propose-moi une séance jambes de 45\u00a0min', 'Ma sèche avance bien\u00a0?'];
+const SUGG = ['Analyse ma semaine d’entraînement', 'J’ai mangé 2 œufs et une tartine de beurre, note-le', 'Je veux perdre 5\u00a0kg pour l’été, fais-moi un plan', 'J’ai dormi 6\u00a0h et je suis crevé', 'Crée-moi une séance jambes de 45\u00a0min pour le mercredi', 'Ma sèche avance bien\u00a0?'];
 const STOP_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
 function waitTxt() {
   if (!live) return '';
@@ -461,7 +641,7 @@ function vCoach() {
         : `<p class="dim">${AGE_TXT} Indique ton âge dans ton profil pour l’activer.</p><button class="btn wide" data-act="nav" data-to="profil">Mon profil</button>`}</div>`;
   }
   const lastErr = !busy && msgs.length && (msgs[msgs.length - 1].err || msgs[msgs.length - 1].cut) ? msgs[msgs.length - 1] : null;
-  h += `<div class="chat" id="chat">${msgs.length ? msgs.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}">${m.role === 'user' ? esc(m.text).replace(/\n/g, '<br>') : md(m.text)}${m === lastErr ? `<div class="mact"><button class="chip" data-act="cRetry">Réessayer</button>${['badkey', 'blocked', 'nomodel'].includes(m.code) ? '<button class="chip" data-act="aiSetup">Réglages IA</button>' : ''}</div>` : ''}</div>`).join('')
+  h += `<div class="chat" id="chat">${msgs.length ? msgs.map((m, i) => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}${m.acts && !m.text ? ' only' : ''}">${m.role === 'user' ? esc(m.text).replace(/\n/g, '<br>') : md(m.text) + actsHtml(m, i)}${m === lastErr ? `<div class="mact"><button class="chip" data-act="cRetry">Réessayer</button>${['badkey', 'blocked', 'nomodel'].includes(m.code) ? '<button class="chip" data-act="aiSetup">Réglages IA</button>' : ''}</div>` : ''}</div>`).join('')
     : `<div class="msg a"><p>Salut ! Je vois ton profil, ta phase, tes repas et tes dernières séances. Qu’est-ce que je peux faire pour toi ?</p></div>`}
     ${busy ? liveHTML() : ''}</div>`;
   if (!msgs.length && !busy) h += `<div class="sugg">${SUGG.map(x => `<button class="chip" data-act="cSugg">${esc(x)}</button>`).join('')}</div>`;
@@ -475,13 +655,20 @@ function vCoach() {
 }
 function chatHistory() {
   const L = D().coach.filter(m => !m.err).slice(-16), out = [];
-  for (const m of L) { const role = m.role === 'user' ? 'user' : 'model'; if (out.length && out[out.length - 1].role === role) out[out.length - 1].parts[0].text += '\n' + m.text; else out.push({ role, parts: [{ text: m.text }] }); }
+  for (const m of L) {
+    const role = m.role === 'user' ? 'user' : 'model';
+    const text = (m.text || '') + (role === 'model' && Array.isArray(m.acts) && m.acts.length ? `${m.text ? '\n' : ''}[Actions proposées : ${m.acts.map(a => `${a.txt} → ${ST_TXT[a.s] || a.s}${a.r && a.s !== 'ok' ? ' (' + a.r + ')' : ''}`).join(' ; ')}]` : '');
+    if (!text) continue;
+    if (out.length && out[out.length - 1].role === role) out[out.length - 1].parts[0].text += '\n' + text; else out.push({ role, parts: [{ text }] });
+  }
   while (out.length && out[0].role !== 'user') out.shift();
   return out;
 }
 async function send(text) {
   text = String(text || '').trim(); if (!text || busy) return;
-  const hist = chatHistory(), db = D();
+  const db = D();
+  for (const m of db.coach) if (Array.isArray(m.acts)) for (const a of m.acts) if (a.s === 'p') a.s = 'no';   /* nouveau message : les propositions en attente sont abandonnées */
+  const hist = chatHistory();
   if (hist.length && hist[hist.length - 1].role === 'user') hist.pop();
   db.coach.push({ role: 'user', text, t: Date.now() });
   busy = true; live = { text: '', t0: Date.now(), status: '', ctl: new AbortController() };
@@ -491,14 +678,17 @@ async function send(text) {
   document.addEventListener('visibilitychange', onVis);
   let ans = null, err = null;
   try {
-    ans = await gemini({ system: COACH + '\n\nDonnées de l’utilisateur (JSON) :\n' + JSON.stringify(context()), history: hist, parts: [{ text }], signal: live.ctl.signal,
+    ans = await gemini({ system: COACH + COACH_TOOLS + '\n\nDonnées de l’utilisateur (JSON) :\n' + JSON.stringify(context()), history: hist, parts: [{ text }], signal: live.ctl.signal, tools: DECL,
       onText: t => { if (live) { live.text = t; live.status = ''; liveUpd(); } }, onStatus: t => { if (live) { live.status = t; liveUpd(); } } });
   } catch (e) { err = e; }
   clearInterval(tk); document.removeEventListener('visibilitychange', onVis);
   if (err && hid && ['net', 'timeout'].includes(err.code)) err.code = 'bg';
   const part = (err && err.partial) || (live && live.text) || '';
   busy = false; live = null;
-  if (ans) db.coach.push({ role: 'model', text: ans, t: Date.now() });
+  if (ans) {
+    const acts = (ans.calls || []).slice(0, 8).map(prepAct);
+    db.coach.push({ role: 'model', text: ans.text || '', t: Date.now(), ...(acts.length ? { acts } : {}) });
+  }
   else if (err && err.code === 'cancel') { if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse arrêtée)*', t: Date.now() }); }
   else if (part) db.coach.push({ role: 'model', text: part + '\n\n*(réponse coupée' + ' : ' + ({ bg: 'l’app est passée en arrière-plan', net: 'connexion coupée', timeout: 'Google ne répondait plus' }[err && err.code] || errText(err)) + ')*', t: Date.now(), cut: true });
   else db.coach.push({ role: 'model', text: errText(err), t: Date.now(), err: true, code: err && err.code });
@@ -515,7 +705,7 @@ async function send(text) {
 const NUM = { type: 'NUMBER' }, STR = { type: 'STRING' };
 const MEAL_SCHEMA = { type: 'OBJECT', properties: {
   analyse: STR,
-  aliments: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nom: STR, portion: STR, grammes: NUM, cache: { type: 'BOOLEAN' }, raison: STR, kcal_100g: NUM, proteines_100g: NUM, glucides_100g: NUM, lipides_100g: NUM },
+  aliments: { type: 'ARRAY', items: { type: 'OBJECT', properties: { nom: STR, portion: STR, grammes: NUM, cache: { type: 'BOOLEAN' }, raison: STR, kcal_100g: NUM, proteines_100g: NUM, glucides_100g: NUM, lipides_100g: NUM, fibres_100g: NUM },
     required: ['nom', 'grammes', 'cache', 'kcal_100g', 'proteines_100g', 'glucides_100g', 'lipides_100g'] } },
   remarque: STR }, required: ['analyse', 'aliments'] };   /* l'API garde l'ordre des clés : « analyse » (le raisonnement) vient avant la liste */
 const MEAL_SYS = `Tu es diététicien. On te montre la photo d'un repas (parfois plusieurs photos du même repas) et/ou sa description. Estime ce que la personne mange, aliment par aliment, le plus justement possible : on sous-estime presque toujours, surtout le gras.
@@ -527,7 +717,7 @@ const MEAL_SYS = `Tu es diététicien. On te montre la photo d'un repas (parfois
 - assaisonnements et sauces : salade assaisonnée (15 à 20 g de vinaigrette), sauce du plat, ketchup, mayonnaise, fromage râpé, croûtons ;
 - boissons et sucre ajouté, si on les voit ou si on te les dit.
 Rien à ajouter pour ce qui est cru, cuit à la vapeur, à l'eau ou au micro-ondes, ni pour les aliments frits ou panés, plats préparés, pizzas, burgers, viennoiseries : prends la valeur de l'aliment tel quel, qui contient déjà son gras.
-4. Valeurs pour 100 g de l'aliment tel que mangé, d'après la table Ciqual de l'Anses : kcal, protéines, glucides, lipides. Pour un aliment qui a sa ligne de matière grasse à part, prends ses valeurs sans matière grasse ajoutée (pas de double compte).
+4. Valeurs pour 100 g de l'aliment tel que mangé, d'après la table Ciqual de l'Anses : kcal, protéines, glucides, lipides, et fibres (fibres_100g). Pour un aliment qui a sa ligne de matière grasse à part, prends ses valeurs sans matière grasse ajoutée (pas de double compte).
 La description prime sur la photo (quantités, cuisson, « sans huile »). Grand plat ou plat partagé : une seule portion, et dis-le dans la remarque.
 analyse : 1 à 3 phrases sur ce que tu vois et comment tu estimes, avant la liste. nom : en français, court. portion : une mesure parlante (« 1 filet », « 1 c. à soupe », « 1 assiette creuse »). remarque : une phrase pour la personne sur ce qui reste incertain et ce qu'elle peut préciser, sinon vide.
 Réponds uniquement en JSON.`;
@@ -569,8 +759,9 @@ function mealItems(r) {
     let kcal = clampN((old ? x.kcal : x.kcal_100g) * k, 0, 900); if (!kcal && s > 0) kcal = Math.min(900, 4 * p + 4 * c + 9 * f);
     const nom = String(x.nom).trim().slice(0, 60), cache = x.cache === true || x.cache === 'true', fat = cache && (FATRE.test(J.norm(nom)) || f >= 70);
     const g = Math.round(clampN(x.grammes, 1, fat ? 50 : 1500));   /* garde-fou : une réponse absurde ne fait pas 27 000 kcal */
+    const fi = x.fibres_100g != null && isFinite(+x.fibres_100g) && !old ? r1(clampN(x.fibres_100g, 0, 60)) : null;
     return { nom, portion: String(x.portion || '').trim().slice(0, 40), raison: String(x.raison || '').trim().slice(0, 70), g, g0: g, cache, fat,
-      per: { kcal: Math.round(kcal), p: r1(p), c: r1(c), f: r1(f) }, on: true };
+      per: { kcal: Math.round(kcal), p: r1(p), c: r1(c), f: r1(f), ...(fi != null ? { fi } : {}) }, on: true };
   });
 }
 async function estimate(parts, fix) {
