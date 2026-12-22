@@ -59,6 +59,7 @@ function aiError(st, d) {
   if (st === 401 || gs === 'UNAUTHENTICATED' || /API_KEY_INVALID|API key not valid|API key expired|ACCESS_TOKEN_TYPE_UNSUPPORTED/i.test(all)) code = 'badkey';
   else if (/SERVICE_BLOCKED|SERVICE_DISABLED|CONSUMER_SUSPENDED|REFERRER_BLOCKED|IP_ADDRESS_BLOCKED|leaked|has not been used in project|is disabled/i.test(all)) code = 'blocked';
   else if (st === 400 && /thinking/i.test(m)) code = 'think';
+  else if (st === 400 && /function|tool/i.test(m)) code = 'tools';   /* v31 : outils du coach refusés → on réessaie sans */
   else if (st === 400 && /location is not supported/i.test(m)) code = 'region';
   else if (st === 404 || /not found|is not supported|no longer available|not available|deprecated|does not have access|limiting access/i.test(m)) code = 'model';
   else if (st === 429 || gs === 'RESOURCE_EXHAUSTED') code = /limit: ?0\b/.test(m) ? 'model' : 'quota';
@@ -130,14 +131,14 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
   const ai = D().ai; if (!ai || !ai.key) throw new AIErr('nokey');
   const base = { contents: [...history, { role: 'user', parts }] };
   if (system) base.systemInstruction = { parts: [{ text: system }] };
-  if (tools) { base.tools = tools; base.toolConfig = { functionCallingConfig: { mode: 'AUTO' } }; }
   const order = modelOrder(ai), t0 = Date.now();
-  let last = null, slow = 0, odd = 0;
+  let last = null, slow = 0, odd = 0, useTools = !!tools;
   for (let i = 0; i < order.length; i++) {
     const m = order[i], gc = {};
     if (schema) { gc.responseMimeType = 'application/json'; gc.responseSchema = schema; }
     const th = thinkCfg(m); if (th) gc.thinkingConfig = th;
-    const body = Object.keys(gc).length ? { ...base, generationConfig: gc } : base;
+    const b0 = useTools ? { ...base, tools, toolConfig: { functionCallingConfig: { mode: 'AUTO' } } } : base;
+    const body = Object.keys(gc).length ? { ...b0, generationConfig: gc } : b0;
     try {
       const t = await call(m, body, ai.key, { onText: schema ? null : onText, signal, wait: slow ? 25000 : wait, full: !!tools });
       const out = schema ? parseJSON(t) : t;   /* JSON coupé ou illisible : on essaie un autre modèle (plus bas) */
@@ -147,6 +148,7 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
       last = e;
       if (e.partial || e.code === 'cancel') throw e;
       if (e.code === 'think' && !noThink.has(m)) { noThink.add(m); i--; continue; }
+      if (e.code === 'tools' && useTools) { useTools = false; i--; continue; }   /* le coach répond quand même, sans actions */
       if (e.code === 'timeout') {
         if (++slow > 1 || Date.now() - t0 > 70000) throw e;
         const j = order.findIndex((x, k) => k > i && /lite/.test(x));   /* modèle trop lent → un « lite », plus rapide */
@@ -155,7 +157,7 @@ async function gemini({ system, parts, history = [], schema = null, onText = nul
         continue;
       }
       if ((e.code === 'bad' || e.code === 'empty') && ++odd <= 1 && Date.now() - t0 < 70000) { if (onStatus) onStatus('Réponse incomplète : je réessaie…'); continue; }   /* une fois, avec le modèle suivant */
-      if (['model', 'quota', 'busy', 'think'].includes(e.code)) { if (onStatus && e.code !== 'model') onStatus(e.code === 'quota' ? 'Limite atteinte sur ce modèle : j’en essaie un autre…' : 'Google est surchargé : j’essaie un autre modèle…'); continue; }
+      if (['model', 'quota', 'busy', 'think', 'tools'].includes(e.code)) { if (onStatus && e.code !== 'model') onStatus(e.code === 'quota' ? 'Limite atteinte sur ce modèle : j’en essaie un autre…' : 'Google est surchargé : j’essaie un autre modèle…'); continue; }
       throw e;
     }
   }
