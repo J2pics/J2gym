@@ -634,7 +634,7 @@ function liveUpd() {
 }
 function vCoach() {
   const msgs = D().coach, on = ready();
-  let h = J.head('Coach', on ? '<span class="pill"><i></i>Gemini</span>' : '');
+  let h = J.head('Coach', on ? '<span class="pill"><i></i>Gemini</span>' : '', { back: true });
   if (!on) {
     return h + `<div class="card coach-off"><b class="h2">Ton coach IA</b>
       <p>Il connaît ton profil, ta sèche ou ta prise de masse, tes repas et tes séances, et répond à tes questions d’entraînement et de nutrition.</p>

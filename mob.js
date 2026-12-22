@@ -660,7 +660,7 @@ Object.assign(J.A, {
 });
 
 /* ============ 6. accroches : accueil, séance, fin de séance, bouton + ============ */
-J.on('homeQuick', () => { J.after(scan); return `<div class="mv-home"><button data-act="nav" data-to="mob">${fig('jj')}<span><b>S’échauffer</b><span>Avant · 5 min</span></span></button><button data-act="nav" data-to="mob/s">${fig('st_ischio', 's', { mode: 'hold' })}<span><b>S’étirer</b><span>Après · 5 min</span></span></button></div>`; });
+J.on('muscuQuick', () => { J.after(scan); return `<div class="mv-home"><button data-act="nav" data-to="mob">${fig('jj')}<span><b>S’échauffer</b><span>Avant · 5 min</span></span></button><button data-act="nav" data-to="mob/s">${fig('st_ischio', 's', { mode: 'hold' })}<span><b>S’étirer</b><span>Après · 5 min</span></span></button></div>`; });
 J.on('wkTop', () => {
   const a = D().active; if (!a || a.editing || a.nowu) return '';
   if (a.items.some(it => it.sets.some(s => s.done))) return '';

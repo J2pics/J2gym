@@ -563,7 +563,16 @@ Object.assign(J.A, {
 });
 
 /* ---------- accroches ---------- */
-J.on('homeProg', () => {
+/* accueil, carte « Aujourd'hui » quand rien n'est prévu au planning : la prochaine séance du programme */
+J.on('homeNext', () => {
+  const p = active(); if (!p || !p.rids.length) return '';
+  const st = stats(p), r = rt(st.next); if (!r) return '';
+  if (st.today) return `<button class="td-row ok" data-act="nav" data-to="prog/${p.id}"><span class="t"><b>Séance du programme faite 💪</b><span>Prochaine : ${esc(r.name)}</span></span>${ic('right')}</button>`;
+  return `<button class="td-row" data-act="nav" data-to="prog/${p.id}"><span class="t"><b>${esc(r.name)}</b><span>Prochaine séance · ${esc(p.e)} ${esc(p.name)}</span></span>${ic('right')}</button>
+    <button class="btn wide" data-act="start" data-id="${r.id}">Démarrer</button>`;
+});
+/* onglet Muscu : le programme en cours */
+J.on('muscuProg', () => {
   const p = active(); if (!p || !p.rids.length) return '';
   const st = stats(p), r = rt(st.next); if (!r) return '';
   const pct = Math.min(100, Math.round((Date.now() - p.start) / (p.weeks * 6048e5) * 100));

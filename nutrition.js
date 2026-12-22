@@ -631,9 +631,9 @@ function fibRow(T) {
 }
 function vNut(k) {
   navDay = k && /^\d{4}-\d\d-\d\d$/.test(k) ? k : dkey(Date.now());
-  const day = navDay, isToday = day === dkey(Date.now()), list = dayFood(day), T = totals(list), tg = targets(day), wa = weekAvg(), ph = D().phase;
+  const day = navDay, isToday = day === dkey(Date.now()), list = dayFood(day), T = totals(list), tg = targets(day), wa = weekAvg();
   const mac = [['p', 'Protéines'], ['c', 'Glucides'], ['f', 'Lipides']], aiOk = !!(J.ai && J.ai.offer());
-  return `${J.head('Nutrition', ph ? `<button class="pill" data-act="nav" data-to="body"><i></i>${PH[ph.type].l} · J${phaseDay(ph)}</button>` : '')}
+  return `${J.head('Nutrition', '', { coach: true })}
   <div class="dnav"><button class="icb f" data-act="nutDay" data-d="-1" aria-label="Jour précédent">${ic('left')}</button>
     <button class="dl" data-act="nutDay" data-d="0">${isToday ? 'Aujourd’hui' : esc(DF.day.format(fromKey(day)))}</button>
     <button class="icb f" data-act="nutDay" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${ic('right')}</button></div>
@@ -675,7 +675,6 @@ function vBody() {
   const p = prof(), ph = D().phase, tg = targets(), kg = kgNow(), W = D().weights;
   let h = J.suiviHead('body');
   if (!p) h += profileCard();
-  h += J.hook('bodyTop');
   if (ph) {
     const P = PH[ph.type], day = phaseDay(ph), dk = kg != null && ph.startKg ? kg - ph.startKg : null, tr = trend(ph.start);
     const rest = ph.targetKg && kg ? ph.targetKg - kg : null, rv = ph.type === 'reverse' && tg ? tg.rev : null;
@@ -706,10 +705,7 @@ function vBody() {
   h += measureCard();
   if (p) {
     const A = ACT.find(a => a[0] === p.act) || ACT[2];
-    h += `<div class="sec"><span class="lb ink">Profil</span><button class="lk" data-act="nav" data-to="profil">Modifier</button></div>
-    <div class="card pgrid"><div><span>Sexe</span><b>${p.sex === 'f' ? 'Femme' : 'Homme'}</b></div><div><span>Âge</span><b>${ageNow()} ans</b></div><div><span>Taille</span><b>${p.cm} cm</b></div><div><span>Activité</span><b>${A[1]}</b></div>
-      ${tg ? `<div><span>Métabolisme de base</span><b>${fk(tg.bmr)} kcal</b></div><div><span>Dépense moyenne (TDEE)</span><b>${fk(tg.tdee)} kcal</b></div>` : ''}</div>
-    <p class="src">Métabolisme de base : Mifflin-St Jeor. Dépense moyenne = métabolisme × ton niveau d’activité ; la dépense de chaque jour (pas, sport) est dans Nutrition → « Dépense du jour ». Ce sont des estimations : ajuste selon l’évolution de ton poids sur 2 à 3 semaines.</p>`;
+    h += `<div class="opts bd-pf"><button class="opt two" data-act="nav" data-to="profil">${ic('user')}<span style="flex:1">Profil &amp; objectif<small>${p.sex === 'f' ? 'Femme' : 'Homme'} · ${ageNow()} ans · ${p.cm} cm · ${esc(A[1].toLowerCase())}${tg ? ` · maintien ≈ ${fk(tg.tdee)} kcal` : ''}</small></span>${ic('right')}</button></div>`;
   }
   if (D().phases.length) h += `<div class="sec"><span class="lb ink">Phases passées</span></div><div class="card" style="padding:6px 16px">${D().phases.slice().reverse().map(x => `<div class="pastph"><b>${PH[x.type] ? PH[x.type].l : x.type}</b><span>${esc(DF.short.format(x.start))} → ${esc(DF.short.format(x.end))} · ${plural(Math.round((dayStart(x.end) - dayStart(x.start)) / 864e5) + 1, 'jour')}${x.startKg && x.endKg ? ' · ' + sign(x.endKg - x.startKg) + ' kg' : ''}</span></div>`).join('')}</div>`;
   return h;
@@ -768,7 +764,7 @@ function vProfil() {
   <label class="field-l" for="pf-target">Poids visé <small>(kg, facultatif)</small></label><input class="inp" id="pf-target" type="text" inputmode="decimal" value="${esc(String(pf.target || '').replace('.', ','))}" data-in="pf" data-k="target" autocomplete="off">` : ''}
   <div class="card" id="pfprev" style="margin-top:16px">${pfPreview()}</div>
   <button class="btn wide" style="margin-top:16px" data-act="pfSave">${first ? 'Commencer' : 'Enregistrer'}</button>
-  ${first ? '<button class="ghost wide" style="margin-top:8px" data-act="pfLater">Plus tard</button>' : ''}`;
+  ${first ? '<button class="ghost wide" style="margin-top:8px" data-act="pfLater">Plus tard</button>' : `<p class="src">Métabolisme de base : Mifflin-St Jeor${prof() && targets() ? ` (≈ ${fk(targets().bmr)} kcal)` : ''}. Dépense moyenne = métabolisme × ton niveau d’activité ; la dépense de chaque jour (pas, sport) est dans Nutrition → « Dépense du jour ». Ce sont des estimations : ajuste selon l’évolution de ton poids sur 2 à 3 semaines.</p>`}`;
 }
 
 /* ---------- feuille « Objectif calories » ---------- */
@@ -812,14 +808,15 @@ function gsDailyTxt() {
 }
 
 /* ---------- accueil, réglages ---------- */
-J.on('homeTop', () => {
-  const p = prof(), ph = D().phase, tg = targets();
-  if (!p) return profileCard();
-  const T = totals(dayFood(dkey(Date.now()))), kg = kgNow();
-  return `<div class="hgrid">
-    <button class="card hc" data-act="nav" data-to="nut"><span class="lb">Calories</span><b class="big">${fk(Math.round(T.kcal))}</b><small>${tg ? '/ ' + fk(tg.kcal) + ' kcal' : 'kcal'}</small>${tg ? bar(T.kcal, tg.kcal) : ''}</button>
-    <button class="card hc" data-act="nav" data-to="body"><span class="lb">${ph ? PH[ph.type].l : 'Poids'}</span><b class="big">${ph ? 'J' + phaseDay(ph) : kg ? fk(kg) : '–'}</b><small>${ph ? (kg ? fk(kg) + ' kg' : '') + (kg && ph.startKg ? ' · ' + sign(kg - ph.startKg) + ' kg' : '') : 'kg'}</small></button>
-  </div>${J.moves ? `<div class="card hdep">${J.moves.ringRow(dkey(Date.now()))}</div>` : ''}`;
+/* sans profil : la carte « Complète ton profil », sauf si les « Premiers pas » (dont c'est la 1re étape) sont affichés */
+J.on('homeTop', () => prof() || !D().settings.startDone ? '' : profileCard());
+/* accueil, « ma journée » : calories et dépense du jour (sommeil et poids : suivi.js) */
+J.on('homeTiles', () => {
+  if (!prof()) return '';
+  const k = dkey(Date.now()), tg = targets(), T = totals(dayFood(k));
+  let h = `<button class="card hc" data-act="nav" data-to="nut"><span class="lb">Calories</span><b class="big">${fk(Math.round(T.kcal))}</b><small>${tg ? '/ ' + fk(tg.kcal) + ' kcal' : 'kcal'}</small>${tg ? bar(T.kcal, tg.kcal) : ''}</button>`;
+  if (J.moves) { const B = J.moves.dayBurn(k), sg = J.moves.stepGoal(); h += `<button class="card hc" data-act="nav" data-to="dep/${k}"><span class="lb">Dépense</span><b class="big">${B.total ? fk(B.total) : '–'}</b><small>${B.steps ? `${fk(B.steps)}<span class="hide-s"> / ${fk(sg)}</span> pas` : 'kcal · ajoute tes pas'}</small>${bar(B.steps || 0, sg)}</button>`; }
+  return h;
 });
 J.on('settings', () => `<div class="sec"><span class="lb ink">Profil</span></div>
   <div class="card" style="padding:0"><button class="srow2" data-act="nav" data-to="profil"><div class="t"><b>Profil &amp; objectif</b><span>${prof() ? esc(`${prof().sex === 'f' ? 'Femme' : 'Homme'} · ${ageNow()} ans · ${prof().cm} cm · ${fk(kgNow())} kg`) : 'Poids, âge, taille, activité'}</span></div>${ic('right')}</button></div>`);

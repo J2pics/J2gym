@@ -512,9 +512,10 @@ J.A.phEnd = async el => {
 
 /* ---------- vues ---------- */
 const LV = { red: 'Important', warn: 'À surveiller', info: 'Conseil', ok: 'Bien' };
-function alertRow(a) {
-  return `<div class="al lv-${a.lvl}"><i aria-hidden="true">${a.lvl === 'ok' ? '✓' : a.lvl === 'info' ? 'i' : '!'}</i><div><b>${esc(a.t)}</b><p>${esc(a.d)}</p>
-    <div class="al-b">${a.act ? `<button class="chip" data-act="${a.act[0]}" ${a.act[0] === 'nav' ? `data-to="${a.act[1]}"` : `data-v="${a.act[1]}"`}>${esc(a.act[2])}</button>` : ''}${a.art ? `<button class="chip" data-act="art" data-id="${a.art}">Pourquoi ?</button>` : ''}</div></div></div>`;
+/* v33 : repliées (titre seul), le détail s'ouvre au toucher ; la plus importante est ouverte */
+function alertRow(a, i) {
+  return `<details class="al lv-${a.lvl}"${i ? '' : ' open'}><summary><i aria-hidden="true">${a.lvl === 'ok' ? '✓' : a.lvl === 'info' ? 'i' : '!'}</i><b>${esc(a.t)}</b>${ic('down', 'i al-c')}</summary><div class="al-d"><p>${esc(a.d)}</p>
+    <div class="al-b">${a.act ? `<button class="chip" data-act="${a.act[0]}" ${a.act[0] === 'nav' ? `data-to="${a.act[1]}"` : `data-v="${a.act[1]}"`}>${esc(a.act[2])}</button>` : ''}${a.art ? `<button class="chip" data-act="art" data-id="${a.art}">Pourquoi ?</button>` : ''}</div></div></details>`;
 }
 function vActs(v) { return (v.acts || []).map(([a, x, l], i) => `<button class="${i ? 'ghost' : 'btn plain'} sm" data-act="${a}" ${a === 'nav' ? `data-to="${x}"` : `data-v="${x}"`}>${esc(l)}</button>`).join(''); }
 function kv(l, b, s, cls = '') { return `<div class="${cls}"><span>${l}</span><b>${b}</b>${s ? `<small>${s}</small>` : ''}</div>`; }
@@ -532,8 +533,7 @@ function vBilan() {
   const ses = D().sessions.filter(s => s.start >= Date.now() - 7 * DAY).length;
   const k = today(), done = !!(SL()[k] || FE()[k]);
   h += J.hook('tip', 'bilan');
-  if (!done) h += `<button class="card ci-card" data-act="ciOpen" style="margin-top:14px">${ic('moon')}<span class="t"><b>Check-in du matin</b><span>Sommeil, énergie, faim, humeur : 20 secondes</span></span><span class="go">→</span></button>`;
-  h += `<div class="card bv lv-${v.lvl}"${done ? ' style="margin-top:14px"' : ''}><div class="lrow"><span class="lb">Cette semaine</span><span class="lvp">${LV[v.lvl]}</span></div><b class="h2">${esc(v.t)}</b><p>${esc(v.d)}</p>${v.acts && v.acts.length ? `<div class="bv-b">${vActs(v)}</div>` : ''}${v.art ? `<button class="lk" data-act="art" data-id="${v.art}">Comprendre ›</button>` : ''}</div>`;
+  h += `<div class="card bv lv-${v.lvl}"><div class="lrow"><span class="lb">Cette semaine</span><span class="lvp">${LV[v.lvl]}</span></div><b class="h2">${esc(v.t)}</b><p>${esc(v.d)}</p>${v.acts && v.acts.length ? `<div class="bv-b">${vActs(v)}</div>` : ''}${v.art ? `<button class="lk" data-act="art" data-id="${v.art}">Comprendre ›</button>` : ''}</div>`;
   const fiG = N().fiberGoal();
   h += `<div class="sec"><span class="lb ink">7 derniers jours</span><span class="dim" style="font-size:12.5px">${plural(st.ok.length, 'jour')} noté${st.ok.length > 1 ? 's' : ''}</span></div>
   <div class="card bk">
@@ -546,7 +546,7 @@ function vBilan() {
     ${kv('Pas', sp.avg != null ? fk(Math.round(sp.avg / 100) * 100) : '–', sp.n ? 'par jour' : 'non notés')}
     ${kv('Séances', String(ses), 'en 7 jours')}
   </div>`;
-  if (A.length) h += `<div class="sec"><span class="lb ink">À surveiller</span><span class="dim" style="font-size:12.5px">${A.length}</span></div><div class="als">${A.map(alertRow).join('')}</div>`;
+  if (A.length) h += `<div class="sec"><span class="lb ink">À surveiller</span><span class="dim" style="font-size:12.5px">${A.length}</span></div><div class="als">${A.map((a, i) => alertRow(a, i)).join('')}</div>`;
   /* dépense réelle */
   h += `<div class="sec"><span class="lb ink">Ta dépense réelle</span><button class="lk" data-act="tdeeInfo">Comment ?</button></div>`;
   if (real.ok) h += `<div class="card rt2"><div class="lrow"><div><b class="big">${fk(real.kcal)}</b><span class="dim"> kcal / jour</span></div><span class="pill">${real.q === 'bonne' ? 'Fiable' : real.q === 'moyenne' ? 'Assez fiable' : 'À confirmer'}</span></div>
@@ -566,23 +566,26 @@ function vBilan() {
       <button class="opt two" data-act="revOpen">${ic('flame')}<span style="flex:1">Finir et remonter mes calories<small>Reverse diet sur 2 à 8 semaines</small></span>${ic('right')}</button></div>`;
   else if (ph && ph.type === 'reverse') h += `<div class="opts"><button class="opt two" data-act="revOpen">${ic('flame')}<span style="flex:1">Remontée : ${tg && tg.rev ? `semaine ${Math.min(tg.rev.wk, tg.rev.of)}/${tg.rev.of}` : ''}<small>${tg ? fk(tg.kcal) + ' kcal par jour' : ''} · modifier</small></span>${ic('right')}</button><button class="opt two" data-act="revDone"><span style="flex:1">Passer au maintien<small>Fin de la remontée</small></span>${ic('right')}</button></div>`;
   else h += `<div class="opts"><button class="opt two" data-act="nav" data-to="objectif">${ic('cal')}<span style="flex:1">${ph && ph.type === 'masse' ? 'Plan de prise de masse' : 'Planifier une sèche'}<small>Poids visé + date : gros ou petit déficit, calories, pauses</small></span>${ic('right')}</button></div>`;
-  h += `<div class="sec"><span class="lb ink">Comprendre</span><button class="lk" data-act="nav" data-to="savoir">Tout voir</button></div><div class="opts">${J.savoir ? J.savoir.cards(minor() ? ['ados', 'sommeil', 'proteines'] : ph && ph.type === 'seche' ? ['deficit', 'plateau', 'hormones'] : ['proteines', 'sommeil', 'fibres']) : ''}</div>
+  h += `<div class="opts" style="margin-top:12px"><button class="opt two" data-act="nav" data-to="savoir">${ic('book')}<span style="flex:1">Comprendre<small>${minor() ? 'Ados, sommeil, protéines…' : 'Déficit, plateau, hormones, sommeil…'} : les fiches avec les études</small></span>${ic('right')}</button></div>
   <p class="src">Le bilan utilise tes repas notés, tes pesées, tes pas et ton check-in. Ce sont des repères : en cas de doute sur ta santé, demande l’avis d’un médecin.</p>`;
   return h;
 }
 
-/* accueil : check-in + le conseil le plus important */
-J.on('homeTop', () => {
+/* accueil, « ma journée » : la nuit (check-in du matin) et le poids */
+const PHS = { seche: 'Sèche', masse: 'Masse', maintien: 'Maintien', reverse: 'Remontée' };
+J.on('homeTiles', () => {
   if (!D().profile) return '';
   snapToday();
-  const k = today(), s = SL()[k], f = FE()[k], A = alerts().filter(a => a.lvl !== 'ok'), top = A[0];
-  let h = '';
-  if (!s && !f) h += `<button class="card ci-card" data-act="ciOpen">${ic('moon')}<span class="t"><b>Check-in du matin</b><span>Sommeil, énergie, faim : 20 secondes</span></span><span class="go">→</span></button>`;
-  else h += `<button class="ci-done" data-act="ciOpen">${ic('moon')}<span>${s && s.h ? `Dormi <b>${hTxt(s.h)}</b>` : 'Check-in fait'}${f && f.en ? ` · énergie ${esc(feelWord('en', f.en).toLowerCase())}` : ''}${f && f.fa ? ` · faim ${esc(feelWord('fa', f.fa).toLowerCase())}` : ''}</span><i aria-hidden="true">✓</i></button>`;
-  if (top) h += `<button class="al-h lv-${top.lvl}" data-act="nav" data-to="bilan"><i aria-hidden="true">!</i><span><b>${esc(top.t)}</b>${A.length > 1 ? `<small>+ ${A.length - 1} ${A.length > 2 ? 'autres points' : 'autre point'} dans ton bilan</small>` : '<small>Voir le bilan</small>'}</span>${ic('right')}</button>`;
-  return h;
+  const k = today(), s = SL()[k], f = FE()[k], ph = D().phase, kg = N().kgNow();
+  const ci = s || f ? `<button class="card hc" data-act="ciOpen"><span class="lb">Sommeil</span><b class="big">${s && s.h ? hTxt(s.h) : '✓'}</b><small>${f && f.en ? 'énergie ' + esc(feelWord('en', f.en).toLowerCase()) : 'check-in fait'}</small></button>`
+    : `<button class="card hc hci" data-act="ciOpen"><span class="lb">Ce matin</span><b>Check-in</b><small>sommeil, énergie · 20 s</small></button>`;
+  return ci + `<button class="card hc" data-act="nav" data-to="body"><span class="lb">${ph ? `${PHS[ph.type] || 'Phase'} · J${N().phaseDay(ph)}` : 'Poids'}</span><b class="big">${kg ? fk(kg) : '–'}</b><small>${kg ? 'kg' + (ph && ph.startKg ? ' · ' + N().sign(kg - ph.startKg) + ' kg' : '') : 'ajoute une pesée'}</small></button>`;
 });
-J.on('bodyTop', () => D().profile ? `<button class="card bt-b" data-act="nav" data-to="bilan">${ic('pulse')}<span class="t"><b>Bilan de la semaine</b><span>${esc(verdict().t)}</span></span>${ic('right')}</button>` : '');
+J.on('homeAlert', () => {
+  if (!D().profile) return '';
+  const A = alerts().filter(a => a.lvl !== 'ok'), top = A[0]; if (!top) return '';
+  return `<button class="al-h lv-${top.lvl}" data-act="nav" data-to="bilan"><i aria-hidden="true">!</i><span><b>${esc(top.t)}</b>${A.length > 1 ? `<small>+ ${A.length - 1} ${A.length > 2 ? 'autres points' : 'autre point'} dans ton bilan</small>` : '<small>Voir le bilan</small>'}</span>${ic('right')}</button>`;
+});
 
 /* ---------- contexte pour le coach IA ---------- */
 function ctx() {

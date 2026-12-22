@@ -16,6 +16,7 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 /* ---------- icônes ---------- */
 const P = {
   home: '<path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/>',
+  chat: '<path d="M4.5 5h15v10.5h-8L7 19v-3.5H4.5z"/><path d="M9 10.2h.01M12 10.2h.01M15 10.2h.01"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   dots: '<g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></g>',
@@ -62,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '32';
+const APP_V = '33';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -426,7 +427,7 @@ const liveRest = t => !t ? '' : t.rang ? '<span class="rs go"><small>Repos</smal
 let route = ['home'], after = [];
 const parseRoute = () => { const h = location.hash.replace(/^#\/?/, ''); return h ? h.split('/').map(decodeURIComponent) : ['home']; };
 function go(path) { const h = '#/' + path; if (location.hash === h) render(); else location.hash = h; }
-const VIEWS = { home: vHome, wk: vWorkout, hist: vHistory, s: vSession, ex: vExercises, e: vExercise, r: vRoutine, set: vSettings };
+const VIEWS = { home: vHome, muscu: vMuscu, wk: vWorkout, hist: vHistory, s: vSession, ex: vExercises, e: vExercise, r: vRoutine, set: vSettings };
 function render() {
   route = parseRoute();
   if (route[0] === 'wk' && !db.active) { history.replaceState(null, '', '#/home'); route = ['home']; }
@@ -444,9 +445,15 @@ function render() {
   renderTabs(); renderLive(); renderRest(); onScroll(); tick(); wake();
 }
 const update = () => { render(); renderPad(); };
+const TAB = { home: 'home', set: 'home', partage: 'home', aide: 'home',
+  muscu: 'muscu', hist: 'muscu', s: 'muscu', ex: 'muscu', e: 'muscu', r: 'muscu', plan: 'muscu', prog: 'muscu', mob: 'muscu', go: 'muscu',
+  nut: 'nut', dep: 'nut', jeune: 'nut',
+  bilan: 'prog', body: 'prog', rang: 'prog', ligue: 'prog', ami: 'prog', photos: 'prog', objectif: 'prog', savoir: 'prog', profil: 'prog' };
+const TROOT = { home: 'home', muscu: 'muscu', nut: 'nut', prog: 'bilan' }, lastSeg = { muscu: 'muscu', prog: 'bilan' };
 function renderTabs() {
-  const map = { home: 'home', r: 'home', set: 'home', profil: 'home', plan: 'home', partage: 'home', aide: 'home', prog: 'home', mob: 'home', go: 'home', nut: 'nut', dep: 'nut', jeune: 'nut', hist: 'hist', s: 'hist', ex: 'hist', e: 'hist', body: 'hist', rang: 'hist', ligue: 'hist', ami: 'hist', bilan: 'hist', photos: 'hist', objectif: 'hist', savoir: 'hist', coach: 'coach' };
-  document.querySelectorAll('#tabs [data-to]').forEach(b => b.classList.toggle('on', b.dataset.to === map[route[0]]));
+  const t = TAB[route[0]] || '';
+  if (SEGS[t] && SEGS[t].some(x => x[0] === route[0])) lastSeg[t] = route[0];
+  document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
 }
 function renderLive() {
@@ -461,47 +468,65 @@ function onScroll() {
   const b = $('#app > .ab, #app > .topbar'); if (b) { b.classList.toggle('sc', scrollY > 2); b.classList.toggle('ti', scrollY > abTh); }
 }
 /* en-tête des pages : barre fixe (retour, titre compact, actions) + gros titre qui défile dessous */
-const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${right}</div></header>
+const coachBtn = () => window.J2 && window.J2.ai && window.J2.ai.offer() ? `<button class="icb f" data-act="nav" data-to="coach" aria-label="Coach">${ic('chat')}</button>` : '';
+const head = (title, right = '', o = {}) => `<header class="ab"><div class="ab-l">${o.back ? `<button class="back" data-act="back">${ic('left')}Retour</button>` : ''}</div><b class="ab-t">${o.small || title}</b><div class="ab-r">${o.coach ? coachBtn() : ''}${right}</div></header>
   <h1 class="ptl${o.cls ? ' ' + o.cls : ''}">${title}</h1>${o.sub ? `<p class="psub">${o.sub}</p>` : ''}`;
-const suiviHead = (cur, right = '') => `${head('Suivi', right)}<div class="seg segw sv5">${[['hist', 'Séances'], ['ex', 'Exos'], ['body', 'Corps'], ['bilan', 'Bilan'], ['rang', 'Rangs']].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`;
+const SEGS = { muscu: [['muscu', 'Séances'], ['hist', 'Historique'], ['ex', 'Exercices']], prog: [['bilan', 'Bilan'], ['body', 'Corps'], ['rang', 'Rangs']] };
+const suiviHead = (cur, right = '') => { const g = SEGS.muscu.some(x => x[0] === cur) ? 'muscu' : 'prog';
+  return `${head(g === 'muscu' ? 'Muscu' : 'Progrès', right, { coach: true })}<div class="seg segw">${SEGS[g].map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" data-act="navr" data-to="${k}">${l}</button>`).join('')}</div>`; };
 const notFound = () => `<div class="card empty"><b>Introuvable</b><button class="ghost" data-act="nav" data-to="home">Retour à l’accueil</button></div>`;
 const chips = (act, cur) => [['all', 'Tous'], ['cardio', M.cardio], ...Object.entries(M).filter(([k]) => k !== 'cardio')].map(([k, v]) => `<button class="chip ${k === cur ? 'on' : ''}" data-act="${act}" data-m="${k}">${v}</button>`).join('');
 
 /* ---------- accueil ---------- */
-function vHome() {
-  const now = Date.now(), ws = weekStart(now);
-  const wk = db.sessions.filter(s => s.start >= ws);
+/* ---------- accueil = ma journée (v33, user : « l'appli est un peu trop blindée, faut bien réorganiser ») ----------
+   Seulement ce qui compte aujourd'hui : la séance du jour + la semaine, les chiffres du jour (calories, dépense, sommeil,
+   poids) et le point le plus important du bilan. Muscu (routines, programme, planning, échauffements, historique, exercices)
+   et Progrès (bilan, corps, photos, rangs) ont leur onglet ; le coach est dans la bulle en haut de chaque onglet. */
+function weekStrip(ws, wk, now) {
   const days = new Set(wk.map(s => Math.round((dayStart(s.start) - ws) / 864e5)));
   const today = Math.round((dayStart(now) - ws) / 864e5);
   const plw = window.J2 && window.J2.plan ? window.J2.plan.weekMarks(ws) : [];
-  const week = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return `<div class="${days.has(i) ? 'on' : ''} ${i === today ? 'today' : ''} ${plw[i] ? 'pl' : ''}">${l}<i>${d.getDate()}</i></div>`; }).join('');
-  const vt = wk.reduce((x, s) => x + sessVol(s), 0), tt = wk.reduce((x, s) => x + (s.end - s.start) / 1000, 0), st = wk.reduce((x, s) => x + workSets(s), 0);
+  return ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((l, i) => { const d = new Date(ws); d.setDate(d.getDate() + i); return `<div class="${days.has(i) ? 'on' : ''} ${i === today ? 'today' : ''} ${plw[i] ? 'pl' : ''}">${l}<i>${d.getDate()}</i></div>`; }).join('');
+}
+const aiOffer = () => !!(window.J2 && window.J2.ai && window.J2.ai.offer());
+function vHome() {
+  const now = Date.now(), ws = weekStart(now), wk = db.sessions.filter(s => s.start >= ws), a = db.active;
+  const todo = a ? `<button class="btn wide" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>`
+    : hook('homePlan') || hook('homeNext') || `<p class="td-none">Rien de prévu aujourd’hui.</p><div class="btns2 td-b"><button class="ghost" data-act="nav" data-to="plan">Planifier</button><button class="btn plain" data-act="startMenu">Démarrer</button></div>`;
+  const tiles = hook('homeTiles');
+  return `
+  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { coach: true, small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
+  ${hook('homeStart')}
+  ${hook('tip', 'nav33')}
+  ${hook('homeTop')}
+  <div class="card tdy"><div class="lrow"><span class="lb ink">Aujourd’hui</span></div>
+    ${todo}
+    <div class="week">${weekStrip(ws, wk, now)}</div></div>
+  ${tiles ? `<div class="hgrid">${tiles}</div>` : ''}
+  ${hook('homeAlert')}
+  ${hook('homeFast')}
+  ${aiOffer() && !db.coach.length ? `<button class="hcoach" data-act="nav" data-to="coach">${ic('chat')}<span><b>Demande au coach</b><small>« J’ai mangé… », « fais-moi un plan »</small></span>${ic('right')}</button>` : ''}`;
+}
+/* ---------- onglet Muscu : ce qu'on lance (programme, routines, échauffements), le planning et la semaine ---------- */
+function vMuscu() {
+  const now = Date.now(), ws = weekStart(now), wk = db.sessions.filter(s => s.start >= ws);
+  const tt = wk.reduce((x, s) => x + (s.end - s.start) / 1000, 0), st = wk.reduce((x, s) => x + workSets(s), 0);
   const mc = {};
   for (const s of wk) for (const it of s.items) { const e = exById(it.ex), m = e.muscle, n = it.sets.filter(x => x.t !== 'w').length; if (m && n && !isCar(e)) mc[m] = (mc[m] || 0) + n; }
   const wc = carOf(wk), [wv, wl] = volOrReps(wk), wcar = wv === '–' && wc.sec > 0;
   const ms = Object.entries(mc).sort((a, b) => b[1] - a[1]), mx = ms.length ? ms[0][1] : 1;
-  const last = db.sessions[db.sessions.length - 1];
-  const a = db.active;
   const inProg = new Set(db.programs.flatMap(p => p.rids)), rts = db.routines.filter(r => !inProg.has(r.id));   /* les séances des programmes sont dans leur carte */
-  return `
-  ${head('J2<em>shape</em>', `<button class="icb f" data-act="nav" data-to="aide" aria-label="Comment ça marche">?</button><button class="icb f" data-act="nav" data-to="set" aria-label="Réglages">${ic('gear')}</button>`, { small: 'J2<em>shape</em>', cls: 'brand', sub: `${esc(cap(new Date(now).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })))} · semaine ${isoWeek(now)}` })}
-  ${hook('homeStart')}
-  ${hook('homeTop')}
-  <div class="card">
-    <div class="lrow"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
-    <div class="week">${week}</div>
-    ${wk.length ? `<div class="kpis"><div><b>${wcar ? CAR.durTxt(wc.sec) : wv}</b><span>${wcar ? 'Cardio' : wl}</span></div><div><b>${st || !wc.sec ? st : wc.km ? fk(Math.round(wc.km * 10) / 10) + ' km' : wc.n}</b><span>${st || !wc.sec ? 'Séries' : wc.km ? 'Distance' : 'Blocs'}</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>${wc.sec && !wcar ? `<p class="wkcar">${ic('flame')}<span>+ <b>${CAR.durTxt(wc.sec)}</b> de cardio${wc.km ? ' · ' + fk(Math.round(wc.km * 10) / 10) + ' km' : ''}</span></p>` : ''}` : ''}
-  </div>
-  ${hook('homeQuick', ws)}
-  ${a ? '' : hook('homePlan')}
-  ${hook('homeFast')}
-  ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
-  ${hook('homeProg')}
-  ${hook('homeMid')}
+  const J2 = window.J2, pa = J2.prog && J2.prog.active(), n = J2.plan ? J2.plan.weekMarks(ws).filter(Boolean).length : 0;
+  return `${suiviHead('muscu')}
+  ${hook('muscuProg')}
+  <div class="opts mu-org">${pa ? '' : `<button class="opt two" data-act="nav" data-to="prog">${ic('note')}<span style="flex:1">Programmes<small>Tout prêts, créés par toi ou par l’IA</small></span>${ic('right')}</button>`}
+    <button class="opt two" data-act="nav" data-to="plan">${ic('cal')}<span style="flex:1">Planning<small>${n ? `${n} jour${n > 1 ? 's' : ''} prévu${n > 1 ? 's' : ''} cette semaine` : 'Remplis ta semaine type : l’accueil te dit quoi faire'}</small></span>${ic('right')}</button></div>
   <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
   <div class="stack">${rts.map(rtCard).join('') || (db.programs.length ? '' : '<div class="card empty"><b>Aucune routine</b>Crée ta routine, ou choisis un programme tout prêt.</div>')}</div>
-  ${ms.length ? `<div class="sec"><span class="lb ink">Séries par muscle · semaine</span></div><div class="card mus">${ms.map(([m, n]) => `<span>${M[m]}</span><div class="bar"><i style="width:${Math.round(n / mx * 100)}%"></i></div><b>${n}</b>`).join('')}</div>` : ''}
-  ${last ? `<div class="sec"><span class="lb ink">Dernière séance</span><button class="lk" data-act="nav" data-to="hist">Historique</button></div>${histCard(last)}` : ''}`;
+  ${hook('muscuQuick')}
+  ${wk.length ? `<div class="sec"><span class="lb ink">Cette semaine</span><span class="dim" style="font-size:13px">${plural(wk.length, 'séance')}</span></div>
+  <div class="card"><div class="kpis k0"><div><b>${wcar ? CAR.durTxt(wc.sec) : wv}</b><span>${wcar ? 'Cardio' : wl}</span></div><div><b>${st || !wc.sec ? st : wc.km ? fk(Math.round(wc.km * 10) / 10) + ' km' : wc.n}</b><span>${st || !wc.sec ? 'Séries' : wc.km ? 'Distance' : 'Blocs'}</span></div><div><b>${dur(tt)}</b><span>À la salle</span></div></div>${wc.sec && !wcar ? `<p class="wkcar">${ic('flame')}<span>+ <b>${CAR.durTxt(wc.sec)}</b> de cardio${wc.km ? ' · ' + fk(Math.round(wc.km * 10) / 10) + ' km' : ''}</span></p>` : ''}
+    ${ms.length ? `<p class="lb mu-l">Séries par muscle</p><div class="mus">${ms.map(([m, k]) => `<span>${M[m]}</span><div class="bar"><i style="width:${Math.round(k / mx * 100)}%"></i></div><b>${k}</b>`).join('')}</div>` : ''}</div>` : ''}`;
 }
 function rtCard(r) {
   let lastR = null; for (let i = db.sessions.length - 1; i >= 0; i--) if (db.sessions[i].routine === r.id) { lastR = db.sessions[i]; break; }
@@ -958,7 +983,7 @@ function vHistory() {
     out += histCard(s);
   }
   if (stop > 0) out += `<button class="ghost wide hist-more" data-act="histMore">Voir les séances plus anciennes (${stop})</button>`;
-  return suiviHead('hist', `<span class="pill">${plural(db.sessions.length, 'séance')}</span>`) + out;
+  return suiviHead('hist') + out;
 }
 function vSession(id) {
   const s = db.sessions.find(x => x.id === id); if (!s) return notFound();
@@ -986,9 +1011,9 @@ function exList() {
   return L.map(e => `<button class="xr" data-act="nav" data-to="e/${e.id}"><div class="t"><b>${esc(e.name)}</b><span>${esc(exSub(e))}${P.last[e.id] ? ' · ' + ago(P.last[e.id]) : ''}</span></div>${hook('exBadge', e.id)}<span class="ar">${ic('right')}</span></button>`).join('');
 }
 function vExercises() {
-  return `${suiviHead('ex', `<span class="pill">${db.exercises.length} exercices</span>`)}
+  return `${suiviHead('ex')}
   <button class="mxcta" data-act="mxNew">${ic('trophy')}<span><b>Noter un max</b><small>Un record que tu connais : il compte pour ta courbe et ton rang</small></span>${ic('right')}</button>
-  <div class="search" style="margin-top:14px">${ic('search')}<input class="inp" type="search" placeholder="Rechercher un exercice" value="${esc(exq)}" data-in="exq" autocomplete="off" aria-label="Rechercher un exercice"></div>
+  <div class="search" style="margin-top:14px">${ic('search')}<input class="inp" type="search" placeholder="Rechercher parmi ${db.exercises.length} exercices" value="${esc(exq)}" data-in="exq" autocomplete="off" aria-label="Rechercher un exercice"></div>
   <div class="chips" style="margin-top:10px">${chips('exm', exm)}</div>
   <div class="list" style="margin-top:12px" id="exl">${exList()}</div>
   <div class="btns2"><button class="ghost" data-act="newEx2">+ Créer un exercice</button>${hook('exTools') || '<span></span>'}</div>`;
@@ -1064,7 +1089,7 @@ function drawChart(el, pts, fmt) {
     <text class="ax" x="${pl}" y="${H - 7}">${DF.short.format(x0)}</text><text class="ax" x="${W - pr}" y="${H - 7}" text-anchor="end">${DF.short.format(last.t)}</text>
   </svg>${pts.some(p => p.m) ? '<p class="chart-k"><i class="s"></i>séance <i class="m"></i>max noté</p>' : ''}`;
 }
-/* ---------- maxes notés à la main (Suivi › Exercices) ---------- */
+/* ---------- maxes notés à la main (Muscu › Exercices) ---------- */
 function mxTxt(m, e) {
   if (e.type === 'dur') return clock(m.d || 0) + ' tenues';
   if (e.type === 'bw') return (m.w ? `+${fk(m.w)} kg × ${m.r}` : `${m.r} reps d’affilée`);
@@ -1073,7 +1098,7 @@ function mxTxt(m, e) {
 let mx = null;
 const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
 const keyOf = t => { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
-/* « Noter un max » : bouton + (Démarrer), Suivi › Rangs et Exercices, fiche d'un rang, page d'un exercice.
+/* « Noter un max » : bouton + (Démarrer), Progrès › Rangs, Muscu › Exercices, fiche d'un rang, page d'un exercice.
    1) l'exercice (les classiques en haut, avec ton record), 2) le poids et les reps d'affilée (1 = ta charge max), daté d'aujourd'hui. */
 const MX_TOP = { all: ['bench', 'squat', 'deadlift', 'ohp', 'pullup', 'dips', 'pushup', 'muscle-up'],
   f: ['bench', 'squat', 'deadlift', 'ohp', 'row', 'hip-thrust', 'leg-press', 'curl'], p: ['pullup', 'dips', 'pushup', 'muscle-up', 'chinup', 'plank'] };
@@ -1188,6 +1213,8 @@ function vSettings() {
 /* ---------- actions ---------- */
 const A = {
   nav: el => go(el.dataset.to),
+  /* onglet : retour à sa dernière sous-page ; déjà dessus → sa page de départ (comme sur iPhone) */
+  tab: el => { const k = el.dataset.tab; go(TAB[route[0]] === k ? TROOT[k] : lastSeg[k] || TROOT[k]); },
   back: () => { if (history.length > 1) history.back(); else go('home'); },
   start: el => { if (db.active) { closeSheet(); toast('Une séance est déjà en cours'); go('wk'); return; } startWorkout(el.dataset.id); },
   startMenu: () => db.active ? go('wk') : openStartSheet(),

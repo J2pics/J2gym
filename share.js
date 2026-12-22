@@ -190,7 +190,7 @@ function progSheet(p) {
     <p class="lb grp">Dans une ligue</p>
     ${LG.length ? `<div class="stack">${LG.map(l => { const on = s && (l.sh || []).some(q => q.sh === s.sh);
       return `<button class="card lg-pp ${on ? 'on' : ''}" data-act="lgPostGo" data-lg="${l.lg}" data-id="${p.id}" ${on ? 'disabled' : ''}>${LGA().icon(l)}<span class="t"><b>${esc(l.n)}</b><span>${on ? 'Déjà partagé ✓' : plural(l.m.length, 'membre')}</span></span>${on ? '' : ic('share')}</button>`; }).join('')}</div>`
-      : '<p class="src" style="margin-top:0">Crée ou rejoins une ligue (Suivi › Rangs) : tes programmes s’y partagent en un geste.</p>'}
+      : '<p class="src" style="margin-top:0">Crée ou rejoins une ligue (Progrès › Rangs) : tes programmes s’y partagent en un geste.</p>'}
     <p class="lb grp">Par un lien</p>
     <button class="ghost wide" data-act="pgShLink" data-id="${p.id}">${ic('share')}Créer un lien</button>`, 'top');
 }

@@ -378,7 +378,7 @@ function vLigue(code) {
   return h + `<div class="card rk-inv lg-inv">${lgIcon(x)}<span class="lb">${l && l.out ? 'Tu as été retiré de cette ligue' : 'Invitation'}</span><b class="big">${esc(x.n)}</b><span class="dim">${plural(x.m.length, 'membre')} · code ${codeTxt(c)}</span>
     <div class="lg-top">${top.slice(0, 6).map(q => `<span>${badge((q.r || [])[0] || 0, 'b-sm')}<i>${esc(q.n)}</i></span>`).join('')}${top.length > 6 ? `<span class="more">+${top.length - 6}</span>` : ''}</div>
     <button class="btn wide" data-act="lgJoin" data-lg="${c}">Rejoindre la ligue</button></div>
-    <p class="src">Tes amis de la ligue verront ton pseudo et tes rangs (comme avec ton code ami). Sur iPhone avec l’app installée, tape plutôt le code dedans : Suivi › Rangs › Tes ligues › Rejoindre.</p>${forget}`;
+    <p class="src">Tes amis de la ligue verront ton pseudo et tes rangs (comme avec ton code ami). Sur iPhone avec l’app installée, tape plutôt le code dedans : Progrès › Rangs › Tes ligues › Rejoindre.</p>${forget}`;
 }
 function lgMain(l) {
   const R = ranks(), me = myId(), owner = l.o === me, add = D().friends.filter(f => !f.gone && !l.m.includes(f.id)).length;
@@ -669,7 +669,7 @@ Object.assign(J.A, {
   },
   amiShare: async () => {
     const L = D().league; if (!L) return;
-    const text = `Ajoute-moi sur J2shape 💪 Mon code ami : ${codeTxt(L.id)} (Suivi › Rangs › + Ami)`;
+    const text = `Ajoute-moi sur J2shape 💪 Mon code ami : ${codeTxt(L.id)} (Progrès › Rangs › + Ami)`;
     if (navigator.share) { try { await navigator.share({ title: 'J2shape', text, url: SITE + '#/ami/' + L.id }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     J.A.amiCopy();
   },
@@ -738,7 +738,7 @@ Object.assign(J.A, {
   },
   lgShare: async el => {
     const l = lgBy(el.dataset.lg) || (lgv.p && lgv.p.lg === el.dataset.lg ? lgv.p : null); if (!l) return;
-    const text = `Rejoins ma ligue « ${l.n} » sur J2shape 🏆 Code : ${codeTxt(l.lg)} (Suivi › Rangs › Tes ligues › Rejoindre)`;
+    const text = `Rejoins ma ligue « ${l.n} » sur J2shape 🏆 Code : ${codeTxt(l.lg)} (Progrès › Rangs › Tes ligues › Rejoindre)`;
     if (navigator.share) { try { await navigator.share({ title: 'J2shape', text, url: SITE + '#/ligue/' + l.lg }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(SITE + '#/ligue/' + l.lg); J.toast('Lien de la ligue copié'); } catch (e) { J.toast('Code de la ligue : ' + codeTxt(l.lg)); }
   },
@@ -827,17 +827,8 @@ function vAmi(code) {
   const x = inv8.p, r = x.r || [];
   return h + `<div class="card rk-inv">${badge(r[0], 'b-xl')}<span class="lb">${have ? 'Déjà dans tes amis' : 'Invitation'}</span><b class="big">${esc(x.n)}</b><span class="dim">${TN[tierOf(r[0])]} · code ${codeTxt(c)}</span>
     ${have ? `<button class="btn wide" data-act="nav" data-to="rang">Voir le classement</button>` : `<button class="btn wide" data-act="amiLink" data-id="${c}">Ajouter à mes amis</button>`}</div>
-    <p class="src">Sur iPhone, si tu utilises l’app installée sur l’écran d’accueil, ajoute plutôt le code dedans : Suivi › Rangs › + Ami.</p>`;
+    <p class="src">Sur iPhone, si tu utilises l’app installée sur l’écran d’accueil, ajoute plutôt le code dedans : Progrès › Rangs › + Ami.</p>`;
 }
-
-/* ---------- accueil : carte rang ---------- */
-J.on('homeMid', () => {
-  defs();
-  const R = ranks(), t = tierOf(R.sc.g);
-  return `<button class="card rk-home tt${t}" data-act="nav" data-to="rang">
-    <span class="top">${badge(R.sc.g)}<span class="t"><span class="lb">${t ? 'Ton rang' : 'Rangs'}</span><b>${t ? TN[t] : 'Découvre ton rang'}</b></span>${D().friends.length ? `<span class="pill">${ic('users')}${D().friends.length}</span>` : ''}${ic('right')}</span>
-    <span class="mini">${MAST.map(([m, l]) => `<span>${badge(R.sc[m], 'b-sm')}<i>${m === 'p' ? 'Poids du corps' : l}</i></span>`).join('')}</span></button>`;
-});
 
 /* ---------- montée de rang ---------- */
 function tiersNow(R) {
