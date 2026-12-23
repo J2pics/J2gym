@@ -384,7 +384,7 @@ function context() {
     date: new Date().toISOString().slice(0, 10),
     profil: p ? { sexe: p.sex === 'f' ? 'femme' : 'homme', age: n.ageNow(), taille_cm: p.cm, poids_kg: n.kgNow(), activite: p.act } : 'non renseigné',
     phase: ph ? { type: n.PH[ph.type].l, jour: n.phaseDay(ph), rythme: ph.rate, poids_depart_kg: ph.startKg, poids_vise_kg: ph.targetKg || null, tendance_kg_par_semaine: n.trend(ph.start) } : 'aucune',
-    objectifs_par_jour: n.targets(), mange_aujourdhui: n.todayTotals(), moyenne_7_jours: n.weekAvg(),
+    objectifs_par_jour: n.targets(), mange_aujourdhui: n.todayTotals(), moyenne_7_jours: n.weekAvg(), bilan_calories: n.balCtx ? n.balCtx() : null,
     pesees: db.weights.slice(-10).map(w => new Date(w.t).toISOString().slice(0, 10) + ' : ' + w.kg + ' kg'),
     seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', ')),
     ...(db.mob && Array.isArray(db.mob.log) && db.mob.log.length && J.mob ? { echauffements_etirements_recents: db.mob.log.slice(-6).map(x => { const r = J.mob.RT.find(y => y.id === x.id); return new Date(x.t).toISOString().slice(0, 10) + ' : ' + (r ? (r.g === 'w' ? 'échauffement ' : 'étirements ') + r.n : x.id) + ' (' + Math.max(1, Math.round(x.s / 60)) + ' min)'; }) } : {}),

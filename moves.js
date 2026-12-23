@@ -172,6 +172,8 @@ function vDep(k) {
     <button class="dl" data-act="depDay" data-d="0">${isToday ? 'Aujourd’hui' : esc(DF.day.format(kd))}</button>
     <button class="icb f" data-act="depDay" data-d="1" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${ic('right')}</button></div>`;
   h += tdeeCard(B);
+  /* v35 : mangé − dépensé = déficit / surplus du jour (même ligne que sur Nutrition) */
+  const bal = N().balRow ? N().balRow(day) : ''; if (bal) h += `<div class="card kb-card">${bal}</div>`;
   /* pas */
   const pct = Math.min(100, Math.round(B.steps / sg * 100));
   h += `<div class="sec"><span class="lb ink">Pas</span><button class="lk" data-act="stepGoalSheet">Objectif : ${fk(sg)}</button></div>

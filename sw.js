@@ -1,7 +1,7 @@
 /* J2shape — service worker : l'app marche sans réseau (sous-sol de salle).
    Le lecteur de code-barres (vendor/) est mis en cache au premier scan.
    Changer VERSION à chaque mise à jour publiée. */
-const VERSION = 'j2gym-34';
+const VERSION = 'j2gym-35';
 const ASSETS = [
   './', 'index.html', 'app.css', 'app.js', 'nutrition.js', 'moves.js', 'league.js', 'plan.js', 'share.js', 'exinfo.js', 'fast.js', 'guide.js', 'programs.js', 'mob.js', 'savoir.js', 'photos.js', 'suivi.js', 'ai.js', 'exercises.js', 'standards.js', 'cardio.js', 'ciqual.js', 'manifest.webmanifest',
   'fonts/league-gothic.woff2', 'fonts/montserrat.woff2',

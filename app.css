@@ -1835,3 +1835,25 @@ body[data-r="go"] #app{padding-bottom:calc(var(--sab) + 18px)}
 .jr-cta>svg{width:18px;height:18px;color:var(--dim);flex:none}
 .jr-opt{margin-bottom:6px}
 .air .jr-em{font-size:20px;line-height:1;width:24px;text-align:center;flex:none}
+
+/* v35 : déficit / surplus (« mangé − dépensé = −540 ») */
+.kst .kpl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left}
+.kst .kpl b small{font-family:var(--f-body);font-size:11px;font-weight:600;color:var(--dim);letter-spacing:0}
+.kst .kpl>small{font-size:11px;font-weight:600;color:var(--dim);line-height:1.2}
+.kbal{display:block;width:100%;text-align:left;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.kb-q{display:flex;align-items:flex-start;gap:4px}
+.kb-q>i{flex:none;font-style:normal;font-size:17px;font-weight:600;color:var(--dim);line-height:26px}
+.kb-c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.kb-c b{font-family:var(--f-head);font-weight:400;font-size:1.6rem;line-height:1;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kb-c small{font-size:11px;font-weight:600;color:var(--dim);line-height:1.2}
+.kb-r b{color:var(--acc)}
+.kb-f{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:12px;line-height:1.4;color:var(--dim)}
+.kb-f>span{flex:1;min-width:0}
+.kb-f b{color:var(--ink);font-weight:700;white-space:nowrap}
+.kb-f svg{flex:none;width:15px;height:15px}
+.kb-card .kbal{margin-top:0;padding-top:0;border-top:0}
+.kbal.kb-sh{margin:4px 0 6px;padding:14px 8px;border:0;border-radius:14px;background:var(--field)}
+.kb-sh .kb-c b{font-size:1.9rem}
+.tline.kb-w{display:block;width:100%;text-align:left}
+.hc .hc-d{margin-top:-2px}
+@media (max-width:370px){.kb-c b{font-size:1.4rem}.kb-q{gap:3px}}
