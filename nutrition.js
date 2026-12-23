@@ -161,6 +161,7 @@ function balSheet(day) {
     <div class="kbal kb-sh">${balEq(B)}</div>
     <p class="tx">${d} : tu as mangé ${fk(B.eaten)} kcal et dépensé ≈ ${fk(B.dep)} → <b>${kSign(B.now)} kcal</b>${today ? ' pour l’instant' : ''}. Négatif = déficit (tu perds), positif = surplus (tu prends).</p>
     <p class="tx">Ton objectif (${fk(B.tg.kcal)} kcal) = ta dépense ${B.daily ? 'du jour' : 'moyenne'} (${fk(Math.round(B.tg.dep))}) ${p ? `${p < 0 ? '−' : '+'} ${fk(Math.abs(p))} : un <b>${p < 0 ? 'déficit' : 'surplus'} de ${fk(Math.abs(p))} kcal par jour</b>, ≈ ${kgWk(p)} kg par semaine` : ': tu restes au même poids'}.${today && z10(B.end) !== p ? ` Aujourd’hui, en le mangeant, tu finis à <b>${kSign(B.end)}</b>.` : ''}</p>
+    ${today && !B.daily && !B.minor && z10(B.end) >= p + 200 ? '<p class="tx">Journée plus calme que ta moyenne (elle compte aussi tes jours d’entraînement) : ton déficit est plus petit aujourd’hui et plus gros les jours où tu t’entraînes. C’est la moyenne de la semaine qui compte.</p>' : ''}
     ${today && !B.daily && !B.minor && z10(B.end) <= p - 300 ? '<p class="tx">Grosse journée : dans « Changer mon objectif », active « Suivre ma dépense du jour » pour pouvoir manger plus les jours où tu bouges beaucoup.</p>' : ''}
     <p class="tx">${dep}</p>
     ${W ? `<p class="tx">7 derniers jours : <b>${kSign(W.avg)} kcal par jour</b> en moyenne (${plural(W.n, 'jour')} complet${W.n > 1 ? 's' : ''}), ≈ ${kgWk(W.avg)} kg par semaine.</p>` : ''}
