@@ -32,11 +32,31 @@ const r1 = v => Math.round((+v || 0) * 10) / 10;
 const un = f => (f && f.unit) || 'g';
 const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : null; };
 
-/* ---------- profil & calculs (Mifflin-St Jeor) ---------- */
+/* ---------- profil & calculs ---------- */
 const prof = () => D().profile;
-function ageNow() { const p = prof(); return p ? p.age + Math.floor((Date.now() - p.ageT) / (365.2425 * 864e5)) : null; }
+/* âge d'aujourd'hui = âge saisi + années passées depuis la saisie (ageT ; sans date : l'âge saisi) */
+const ageOf = p => p && p.age != null ? p.age + Math.floor((Date.now() - (p.ageT || Date.now())) / (365.2425 * 864e5)) : null;
+function ageNow() { return ageOf(prof()); }
 const kgNow = () => J.lastWeight();
-function bmr(kg = kgNow()) { const p = prof(); if (!p || !kg) return null; return 10 * kg + 6.25 * p.cm - 5 * ageNow() + (p.sex === 'f' ? -161 : 5); }
+/* métabolisme de base (v37, user : « règle le calcul du métabolisme de base ») :
+   - 18 ans et plus : Mifflin-St Jeor (1990), établie sur des 19-78 ans ; la plus fiable des formules courantes chez l'adulte,
+     juste à ± 10 % chez le plus de gens (revue Frankenfield 2005, J Am Diet Assoc) ;
+   - moins de 18 ans : Henry 2005 (« Oxford », tableau 15, poids + taille, 10-18 ans, Public Health Nutr 8:1133) :
+     garçons 15,6 × kg + 266 × m + 299, filles 9,40 × kg + 249 × m + 462 (≈ 50 à 110 kcal de plus que Mifflin à 16 ans) ;
+   - adultes, au choix (profile.bm) : { m: 'bf', bf } = Katch-McArdle 370 + 21,6 × masse maigre (très musclé / très sec),
+     { m: 'kc', kc } = son propre chiffre (mesuré). Pas de réglage à la main avant 18 ans (comme le reste : on protège les ados). */
+const BMF = { mif: 'Mifflin-St Jeor', hen: 'Henry (10-18 ans)', kat: 'Katch-McArdle', own: 'ton chiffre' };
+const bmOk = bm => !!bm && (bm.m === 'bf' ? bm.bf >= 3 && bm.bf <= 60 : bm.m === 'kc' ? bm.kc >= 800 && bm.kc <= 4000 : false);
+function bmrOf(p, kg, bm = p && p.bm) {
+  if (!p || !p.sex || !p.cm || !kg) return null;
+  const a = ageOf(p) ?? 30, h = p.cm / 100;
+  if (a < 18) return { kcal: p.sex === 'f' ? 9.4 * kg + 249 * h + 462 : 15.6 * kg + 266 * h + 299, fx: 'hen', age: a };
+  if (bmOk(bm) && bm.m === 'kc') return { kcal: Math.round(bm.kc), fx: 'own', age: a };
+  if (bmOk(bm)) { const ffm = kg * (1 - bm.bf / 100); return { kcal: 370 + 21.6 * ffm, fx: 'kat', ffm, bf: bm.bf, age: a }; }
+  return { kcal: 10 * kg + 6.25 * p.cm - 5 * a + (p.sex === 'f' ? -161 : 5), fx: 'mif', age: a };
+}
+function bmr(kg = kgNow()) { const b = bmrOf(prof(), kg); return b ? b.kcal : null; }
+const bmrName = () => { const b = bmrOf(prof(), kgNow()); return b ? BMF[b.fx] : BMF.mif; };
 function tdee(kg) { const b = bmr(kg); return b ? b * (prof().act || 1.55) : null; }
 function rateOf(type, rate, ph) {
   if (rate === 'perso' && ph && typeof ph.pct === 'number') return ph.pct;   /* rythme sur mesure (plan avec une date) */
@@ -56,13 +76,12 @@ function revAt(ph, day) {
 const phaseR = (ph, day) => !ph || ph.type === 'reverse' || inBreak(ph, day) ? 0 : rateOf(ph.type, ph.rate, ph);
 /* objectif du jour : dépense × (1 + rythme), protéines par kg, lipides ≥ 0,9 g/kg ou 25 %, glucides = le reste */
 function calc(p, kg, type, rate, r) {
-  if (!p || !p.sex || !p.cm || !kg) return null;
-  const age = p.age != null ? p.age + Math.floor((Date.now() - (p.ageT || Date.now())) / (365.2425 * 864e5)) : 30;
-  const b = 10 * kg + 6.25 * p.cm - 5 * age + (p.sex === 'f' ? -161 : 5), t = b * (p.act || 1.55);
+  const B = bmrOf(p, kg); if (!B) return null;
+  const b = B.kcal, t = b * (p.act || 1.55);
   let kcal = Math.round(t * (1 + (typeof r === 'number' ? r : rateOf(type, rate))) / 10) * 10;
   const floor = p.sex === 'f' ? 1200 : 1500; if (kcal < floor) kcal = floor;
   const rk = refKg(kg, p.cm), pr = Math.round(rk * (PH[type] || PH.maintien).prot), f = Math.round(Math.max(rk * 0.9, kcal * 0.25 / 9));
-  return { kcal, p: pr, c: Math.max(0, Math.round((kcal - pr * 4 - f * 9) / 4)), f, tdee: Math.round(t), bmr: Math.round(b), weekly: (kcal - t) * 7 / 7700 };
+  return { kcal, p: pr, c: Math.max(0, Math.round((kcal - pr * 4 - f * 9) / 4)), f, tdee: Math.round(t), bmr: Math.round(b), fx: B.fx, weekly: (kcal - t) * 7 / 7700 };
 }
 /* objectif du jour selon le réglage « Objectif calories » (db.goal) :
    - automatique : dépense (TDEE) × (1 + rythme de la phase). Avec « Suivre ma dépense du jour » (daily), c'est la dépense
@@ -814,7 +833,7 @@ function pfInit(type) {
 const minorPf = () => { const a = num(pf && pf.age); return a != null && a < 18; };
 const minorCut = () => !!pf && pf.type === 'seche' && minorPf();
 function pfPreview() {
-  const c = calc({ sex: pf.sex, age: num(pf.age), ageT: Date.now(), cm: num(pf.cm), act: pf.act }, num(pf.kg), pf.type, pf.rate, pf.rate === 'perso' && pf.pct != null ? pf.pct : undefined);
+  const c = calc({ sex: pf.sex, age: num(pf.age), ageT: Date.now(), cm: num(pf.cm), act: pf.act, bm: prof() && prof().bm }, num(pf.kg), pf.type, pf.rate, pf.rate === 'perso' && pf.pct != null ? pf.pct : undefined);
   if (!c) return '<p class="dim" style="font-size:13px">Remplis sexe, âge, taille et poids pour voir tes calories.</p>';
   const d = z10(c.kcal - c.tdee);
   return `<div class="kpis3"><div><b>${fk(c.tdee)}</b><span>kcal de maintien</span></div><div><b>${kSign(d)}</b><span>${d < 0 ? 'déficit' : d > 0 ? 'surplus' : 'maintien'} / jour</span></div><div><b>${fk(c.kcal)}</b><span>kcal / jour visées</span></div></div>
@@ -840,7 +859,8 @@ function vProfil() {
   <label class="field-l" for="pf-target">Poids visé <small>(kg, facultatif)</small></label><input class="inp" id="pf-target" type="text" inputmode="decimal" value="${esc(String(pf.target || '').replace('.', ','))}" data-in="pf" data-k="target" autocomplete="off">` : ''}
   <div class="card" id="pfprev" style="margin-top:16px">${pfPreview()}</div>
   <button class="btn wide" style="margin-top:16px" data-act="pfSave">${first ? 'Commencer' : 'Enregistrer'}</button>
-  ${first ? '<button class="ghost wide" style="margin-top:8px" data-act="pfLater">Plus tard</button>' : `<p class="src">Métabolisme de base : Mifflin-St Jeor${prof() && targets() ? ` (≈ ${fk(targets().bmr)} kcal)` : ''}. Dépense moyenne = métabolisme × ton niveau d’activité ; la dépense de chaque jour (pas, sport) est dans Nutrition → « Dépense du jour ». Ce sont des estimations : ajuste selon l’évolution de ton poids sur 2 à 3 semaines.</p>`}`;
+  ${first ? '<button class="ghost wide" style="margin-top:8px" data-act="pfLater">Plus tard</button>' : `${(B => B ? `<div class="opts" style="margin-top:12px"><button class="opt two" data-act="bmInfo">${ic('flame')}<span style="flex:1">Métabolisme de base ≈ ${fk(Math.round(B.kcal))} kcal<small>${esc(BMF[B.fx])} · ${B.fx === 'hen' ? 'voir le calcul' : 'voir le calcul, ou mettre ton chiffre'}</small></span>${ic('right')}</button></div>` : '')(bmrOf(prof(), kgNow()))}
+  <p class="src">Dépense moyenne = métabolisme de base × ton niveau d’activité ; la dépense de chaque jour (pas, sport) est dans Nutrition → « Dépense du jour ». Ce sont des estimations : ajuste selon l’évolution de ton poids sur 2 à 3 semaines.</p>`}`;
 }
 
 /* ---------- feuille « Objectif calories » ---------- */
@@ -885,6 +905,50 @@ function gsDailyTxt() {
     : 'Tes pas au-delà de 4 000 et ton sport s’ajoutent chaque jour à ton objectif.';
 }
 
+/* ---------- feuille « Métabolisme de base » (v37) : le calcul écrit avec tes chiffres ; adultes : % de gras ou ton chiffre ---------- */
+let bm = null;   /* brouillon : { m: 'auto' | 'bf' | 'kc', bf, kc } */
+const bmDraft = () => bm.m === 'bf' ? { m: 'bf', bf: num(bm.bf) } : bm.m === 'kc' ? { m: 'kc', kc: num(String(bm.kc).replace(/\s/g, '')) } : null;
+const BMW = {
+  mif: 'Formule Mifflin-St Jeor : la plus fiable chez l’adulte d’après les études, souvent juste à ± 10 %. Un autre site te donne un autre chiffre ? Il utilise sûrement Harris-Benedict, plus ancienne.',
+  hen: 'Moins de 18 ans : formule de Henry, faite pour les 10-18 ans (Mifflin a été établie sur des adultes). Pas de réglage à la main avant 18 ans.',
+  kat: 'Katch-McArdle part de ta masse maigre (muscles, os, organes) : plus juste si tu es très musclé ou très sec, si ton % est fiable. Une balance peut se tromper de ± 5 % de gras (≈ ± 80 kcal).',
+  own: 'Le plus juste si ton chiffre a été mesuré (calorimétrie chez un diététicien ou un médecin). Celui d’une balance est lui aussi un calcul.'
+};
+function bmLine(B, p, kg) {
+  const f = v => fk(Math.round(v * 10) / 10), K = `<b>${fk(Math.round(B.kcal))} kcal</b>`;
+  if (B.fx === 'own') return `Ton chiffre : ${K}. Il ne suit plus ton poids : change-le si ton poids bouge beaucoup.`;
+  if (B.fx === 'kat') return `Masse maigre : ${f(kg)} kg − ${fk(B.bf)} % de gras = ${f(B.ffm)} kg<br>370 + 21,6 × ${f(B.ffm)} = ${K}`;
+  if (B.fx === 'hen') return p.sex === 'f' ? `9,4 × ${f(kg)} kg + 249 × ${fk(p.cm / 100)} m + 462 = ${K}` : `15,6 × ${f(kg)} kg + 266 × ${fk(p.cm / 100)} m + 299 = ${K}`;
+  return `10 × ${f(kg)} kg + 6,25 × ${p.cm} cm − 5 × ${B.age} ans ${p.sex === 'f' ? '− 161' : '+ 5'} = ${K}`;
+}
+function bmBody() {
+  const p = prof(), kg = kgNow(), d = bmDraft(), ok = bm.m === 'auto' || bmOk(d), A = bmrOf(p, kg, null), B = ok ? bmrOf(p, kg, d) : A;
+  const act = p.act || 1.55, L = ACT.find(a => a[0] === act), far = ok && bm.m !== 'auto' && B.fx !== 'hen' && Math.abs(B.kcal - A.kcal) > A.kcal * 0.2;
+  return { n: Math.round(B.kcal), html: `${ok ? '' : `<p class="tx"><b class="red">${bm.m === 'bf' ? 'Entre ton % de gras (de 3 à 60).' : 'Entre ton chiffre (de 800 à 4 000 kcal).'}</b> En attendant, le calcul :</p>`}
+    <p class="bm-c">${bmLine(B, p, kg)}</p>
+    ${far ? `<p class="tx"><b class="red">C’est loin du calcul (${fk(Math.round(A.kcal))} kcal) : vérifie ${bm.m === 'bf' ? 'ton %' : 'ton chiffre'}.</b></p>` : ''}
+    <p class="tx">${BMW[B.fx]}</p>
+    <p class="tx">Ta dépense moyenne = ${fk(Math.round(B.kcal))} × ${fk(act)} (${L ? esc(L[1].toLowerCase()) : 'ton activité'}) = <b>${fk(Math.round(B.kcal * act))} kcal</b>. Ta dépense du jour = ${fk(Math.round(B.kcal))} + tes pas + ton sport + la digestion.</p>` };
+}
+function bmSheet() {
+  const p = prof(); if (!p || !kgNow()) { J.go('profil'); return; }
+  const o = bmOk(p.bm) ? p.bm : null;
+  bm = { m: o ? o.m : 'auto', bf: o && o.bf ? String(o.bf).replace('.', ',') : '', kc: o && o.kc ? String(o.kc) : '' };
+  bmRender();
+}
+function bmRender() {
+  const minor = (ageNow() ?? 30) < 18, I = bmBody(), A = bmrOf(prof(), kgNow(), null);
+  J.openSheet(`<div class="sh"><b class="h2">Métabolisme de base</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    <div class="gsv"><b class="big" id="bmn">${fk(I.n)}</b><span>kcal / jour</span></div>
+    <p class="tx">Ce que ton corps brûle au repos complet, sur 24 h : cœur, cerveau, respiration, organes, chaleur. C’est la plus grosse part de ta dépense.</p>
+    ${minor ? '' : `<div class="seg segw">${[['auto', 'Calculé'], ['bf', '% de gras'], ['kc', 'Mon chiffre']].map(([k, l]) => `<button class="${bm.m === k ? 'on' : ''}" data-act="bmMode" data-v="${k}">${l}</button>`).join('')}</div>
+    ${bm.m === 'bf' ? `<label class="gsi bm-i"><input class="inp" id="bmi" type="text" inputmode="decimal" value="${esc(bm.bf)}" placeholder="15" data-in="bm" data-k="bf" aria-label="Ton pourcentage de gras" autocomplete="off"><span>% de gras (balance, pince, DEXA)</span></label>`
+      : bm.m === 'kc' ? `<label class="gsi bm-i"><input class="inp" id="bmi" type="text" inputmode="numeric" value="${esc(bm.kc)}" placeholder="${Math.round(A.kcal)}" data-in="bm" data-k="kc" aria-label="Ton métabolisme de base en kcal" autocomplete="off"><span>kcal / jour, mesuré</span></label>` : ''}`}
+    <div id="bmx">${I.html}</div>
+    ${minor ? '<button class="btn wide" data-act="sheetClose">OK</button>' : '<button class="btn wide" data-act="bmSave">Enregistrer</button>'}`, 'top');
+}
+const bmUpd = () => { const I = bmBody(), n = $('#bmn'), x = $('#bmx'); if (n) n.textContent = fk(I.n); if (x) x.innerHTML = I.html; };
+
 /* ---------- accueil, réglages ---------- */
 J.on('homeTop', () => {
   const p = prof(), ph = D().phase, tg = targets();
@@ -906,6 +970,7 @@ J.on('input', (k, t) => {
     fsRender();
   } else if (k === 'fdq' && fd) { const v = num(String(t.value).replace('½', '.5').replace('¼', '.25').replace('¾', '.75')); fd.n = v && v > 0 ? v : 0; fdRefresh(); }
   else if (k === 'pf' && pf) { pf[t.dataset.k] = t.value.trim() === '' ? '' : (num(t.value) ?? pf[t.dataset.k]); const el = $('#pfprev'); if (el) el.innerHTML = pfPreview(); }
+  else if (k === 'bm' && bm) { bm[t.dataset.k] = t.value; bmUpd(); }
   else if (k === 'gsk' && gs) { const v = num(t.value.replace(/\s/g, '')); if (v > 0) { gs.kcal = Math.round(v); const w = $('#gsw'); if (w) w.innerHTML = gsWeek(); } }
 });
 document.addEventListener('keydown', e => {
@@ -989,7 +1054,7 @@ Object.assign(J.A, {
     if (!(cm >= 120 && cm <= 230)) return J.toast('Taille en cm (120 à 230)');
     if (!(kg >= 30 && kg <= 300)) return J.toast('Poids en kg (30 à 300)');
     const db = D(), first = !db.profile;
-    db.profile = { sex: pf.sex, age: Math.round(age), ageT: Date.now(), cm: Math.round(cm), act: pf.act, kg: r1(kg) };
+    db.profile = { sex: pf.sex, age: Math.round(age), ageT: Date.now(), cm: Math.round(cm), act: pf.act, kg: r1(kg), ...(db.profile && bmOk(db.profile.bm) ? { bm: db.profile.bm } : {}) };
     if (kgNow() == null || Math.abs((db.weights.length ? db.weights[db.weights.length - 1].kg : 0) - kg) > .05) addWeight(r1(kg));
     const ph = db.phase;
     if (minorCut() && pf.rate !== 'douce') pf.rate = 'douce';
@@ -1008,6 +1073,16 @@ Object.assign(J.A, {
   /* objectif calories */
   goalSheet: () => { if (!prof()) { J.go('profil'); return; } goalSheet(); },
   balInfo: el => balSheet(el.dataset.d),
+  bmInfo: () => bmSheet(),
+  bmMode: el => { if (!bm) return; bm.m = el.dataset.v; bmRender(); const i = $('#bmi'); if (i) i.focus(); },
+  bmSave: () => {
+    const p = prof(); if (!p || !bm) return;
+    const d = bmDraft();
+    if (bm.m !== 'auto' && !bmOk(d)) { J.toast(bm.m === 'bf' ? 'Ton % de gras : entre 3 et 60' : 'Ton chiffre : entre 800 et 4 000 kcal'); return; }
+    if (bm.m === 'auto') delete p.bm; else p.bm = { ...d, t: Date.now() };
+    const B = bmrOf(p, kgNow()); bm = null; J.save(true); J.closeSheet(); J.render();
+    J.toast(`Métabolisme de base : ${fk(Math.round(B.kcal))} kcal · calories recalculées`);
+  },
   gsMode: el => { const i = $('#gsk'); if (i && num(i.value) > 0) gs.kcal = Math.round(num(i.value)); gs.mode = el.dataset.v; gsRender(); },
   gsStep: el => { gs.kcal = Math.max(KMIN, Math.min(KMAX, Math.round((gs.kcal + +el.dataset.d) / 50) * 50)); const i = $('#gsk'); if (i) i.value = gs.kcal; const w = $('#gsw'); if (w) w.innerHTML = gsWeek(); },
   gsDaily: () => {
@@ -1042,5 +1117,5 @@ J.VIEWS.profil = () => vProfil();
 window.addEventListener('hashchange', () => { const r = location.hash.replace(/^#\//, '').split('/')[0]; if (r !== 'profil') pf = null; if (r !== 'nut') navDay = null; gs = null; });
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (J.route[0] === 'body') J.render(); }, 150); });
 
-J.nutr = { balance, weekBal, balRow, balCtx, kSign, targets, calc, bmr, tdee, kgNow, ageNow, prof, phaseDay, trend, totals, dayFood, dkey, fromKey, mealNow, MEALS, PH, PICK, ACT, weekAvg, addFood, addWeight, removeEntry, foodSheet, openFoodSearch, curDay, scaled, pickImage, unitsFor, parseQty, qtyText, searchCiq, loadCiqual, waterGoal, MS, rateOf, refKg, fiberGoal, fiOf, inBreak, revAt, pctTxt, sign, goalOf, todayTotals: () => totals(dayFood(dkey(Date.now()))) };
+J.nutr = { balance, weekBal, balRow, balCtx, kSign, bmrOf, bmrName, BMF, targets, calc, bmr, tdee, kgNow, ageNow, prof, phaseDay, trend, totals, dayFood, dkey, fromKey, mealNow, MEALS, PH, PICK, ACT, weekAvg, addFood, addWeight, removeEntry, foodSheet, openFoodSearch, curDay, scaled, pickImage, unitsFor, parseQty, qtyText, searchCiq, loadCiqual, waterGoal, MS, rateOf, refKg, fiberGoal, fiOf, inBreak, revAt, pctTxt, sign, goalOf, todayTotals: () => totals(dayFood(dkey(Date.now()))) };
 })();

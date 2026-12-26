@@ -377,15 +377,16 @@ Ne recommande jamais de régime en dessous de 1 500 kcal (homme) / 1 200 kcal (f
 function context() {
   const db = D(), n = N(), p = db.profile, ph = db.phase;
   const sess = db.sessions.slice(-12).map(s => ({
-    date: new Date(s.start).toISOString().slice(0, 10), nom: s.name, duree_min: Math.round((s.end - s.start) / 6e4),
+    date: n.dkey(s.start), heure: J.DF.time.format(s.start), nom: s.name, duree_min: Math.round((s.end - s.start) / 6e4),
     exercices: s.items.map(it => { const e = J.exById(it.ex); return e.name + ' : ' + it.sets.map(x => (x.t === 'w' ? 'échauf ' : '') + J.setTxt(x, e, true)).join(', '); })
   }));
   return {
-    date: new Date().toISOString().slice(0, 10),
-    profil: p ? { sexe: p.sex === 'f' ? 'femme' : 'homme', age: n.ageNow(), taille_cm: p.cm, poids_kg: n.kgNow(), activite: p.act } : 'non renseigné',
+    date: n.dkey(Date.now()),
+    profil: p ? { sexe: p.sex === 'f' ? 'femme' : 'homme', age: n.ageNow(), taille_cm: p.cm, poids_kg: n.kgNow(), activite: p.act,
+      ...(b => b ? { metabolisme_de_base: { kcal: Math.round(b.kcal), formule: n.BMF[b.fx] + (b.fx === 'kat' ? ` (${b.bf} % de gras)` : '') } } : {})(n.bmrOf(p, n.kgNow())) } : 'non renseigné',
     phase: ph ? { type: n.PH[ph.type].l, jour: n.phaseDay(ph), rythme: ph.rate, poids_depart_kg: ph.startKg, poids_vise_kg: ph.targetKg || null, tendance_kg_par_semaine: n.trend(ph.start) } : 'aucune',
     objectifs_par_jour: n.targets(), mange_aujourdhui: n.todayTotals(), moyenne_7_jours: n.weekAvg(), bilan_calories: n.balCtx ? n.balCtx() : null,
-    pesees: db.weights.slice(-10).map(w => new Date(w.t).toISOString().slice(0, 10) + ' : ' + w.kg + ' kg'),
+    pesees: db.weights.slice(-10).map(w => n.dkey(w.t) + ' : ' + w.kg + ' kg'),
     seances_recentes: sess, routines: db.routines.map(r => r.name + ' : ' + r.items.map(x => J.exById(x.ex).name).join(', ')),
     ...(db.mob && Array.isArray(db.mob.log) && db.mob.log.length && J.mob ? { echauffements_etirements_recents: db.mob.log.slice(-6).map(x => { const r = J.mob.RT.find(y => y.id === x.id); return new Date(x.t).toISOString().slice(0, 10) + ' : ' + (r ? (r.g === 'w' ? 'échauffement ' : 'étirements ') + r.n : x.id) + ' (' + Math.max(1, Math.round(x.s / 60)) + ' min)'; }) } : {}),
     ...movesCtx(), ...ranksCtx(), ...planCtx(),
@@ -416,7 +417,7 @@ function movesCtx() {
     if (b.steps || b.acts.length || b.sess.length) out.push(`${k} : ${b.steps ? `${b.steps} pas (≈${b.ownKcal} kcal)` : 'pas non notés'}${b.acts.length ? ' · ' + b.acts.map(a => `${M.A_BY[a.k] ? M.A_BY[a.k][1] : a.k} ${M.actLine(a)} (≈${a.kcal} kcal)`).join(', ') : ''}${b.sess.length ? ` · ${b.sess.length} séance(s) de muscu (≈${b.sess.reduce((s, x) => s + x.kcal, 0)} kcal)` : ''}${b.total ? ` · dépense totale (TDEE) ≈${b.total} kcal` : ''}`);
   }
   const g = D().goal || {};
-  return { depenses_7_jours: out.length ? out : 'rien noté', calcul_depense: 'TDEE du jour = métabolisme de base (Mifflin-St Jeor) + pas (NEAT, 0,8 kcal/kg/km, au moins 4 000 pas) + sport (MET × kg × h) + digestion 10 %',
+  return { depenses_7_jours: out.length ? out : 'rien noté', calcul_depense: 'TDEE du jour = métabolisme de base (' + N().bmrName() + ', voir profil) + pas (NEAT, 0,8 kcal/kg/km, au moins 4 000 pas) + sport (MET × kg × h) + digestion 10 %',
     objectif_calories: g.mode === 'perso' ? `choisi : ${g.kcal} kcal` + (g.daily ? ' + pas au-delà de 4 000 et sport du jour' : '') : g.daily ? 'calculé : dépense du jour (TDEE) × phase' : 'calculé : dépense moyenne (métabolisme × niveau d’activité) × phase', eau_aujourdhui_ml: D().water[n.dkey(Date.now())] || 0 };
 }
 function ranksCtx() {

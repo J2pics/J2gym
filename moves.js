@@ -1,5 +1,5 @@
 /* J2shape — dépense du jour (TDEE) = métabolisme de base + activité quotidienne (NEAT : les pas) + sport + digestion.
-   - métabolisme de base : Mifflin-St Jeor sur 24 h (nutrition.js) ;
+   - métabolisme de base sur 24 h (nutrition.js bmrOf : Mifflin-St Jeor, Henry avant 18 ans, ou réglé par l'adulte : % de gras / son chiffre) ;
    - pas : distance (une foulée ≈ 41,4 % de la taille) × 0,8 kcal par kg et par km = dépense totale de la marche
      (≈ 0,04 kcal par pas à 70 kg ; 10 000 pas ≈ 450 kcal à 75 kg / 1,80 m). Une journée calme compte au moins 4 000 pas ;
      les pas des marches / courses notées sont retirés (déjà comptés dans le sport) ;
@@ -145,7 +145,7 @@ function tdeeCard(B) {
   const stp = B.calm ? (B.own ? `${fk(B.own)} pas : on compte une journée calme (4 000)` : 'journée calme (4 000 pas) · note tes pas') : `${fk(B.counted)} pas · ${kmTxt(B.km)}`;
   const lf = B.life.map(a => `${A_BY[a.k][1]} ${J.dur(a.min * 60)}`).join(' · ');
   const L = [
-    ['c0', 'Métabolisme de base', 'ton corps au repos, sur 24 h', B.bmr],
+    ['c0', 'Métabolisme de base', `au repos sur 24 h · ${N().bmrName ? N().bmrName() : 'Mifflin-St Jeor'}`, B.bmr, 'bmInfo'],
     ['c1', lf ? 'Pas, boulot, maison · NEAT' : 'Pas · NEAT', lf ? stp + ' · ' + lf : stp, B.neat],
     ['c2', 'Sport', sp.length ? sp.join(' · ') : 'rien de noté', B.sport],
     ['c3', 'Digestion des repas', '≈ 10 % de ta dépense', B.tef]
@@ -157,7 +157,8 @@ function tdeeCard(B) {
   else mode = `<span>Ton objectif est fixe (${fk(tg.kcal)} kcal) : il suit ta dépense moyenne (${fk(tg.tdee)}), pas celle du jour.</span>`;
   return `<div class="card tdee"><span class="lb">Dépense totale · TDEE</span><b class="big">≈ ${fk(B.total)} <small>kcal</small></b>
     <div class="tbar" aria-hidden="true">${L.map(x => x[3] ? `<i class="${x[0]}" style="flex:${x[3]}"></i>` : '').join('')}</div>
-    <div class="tdl">${L.map(([c, l, s, v]) => `<div><i class="${c}"></i><span class="t"><b>${l}</b><small>${s}</small></span><b class="v">${v ? fk(v) : '0'}</b></div>`).join('')}</div>
+    <div class="tdl">${L.map(([c, l, s, v, act]) => { const row = `<i class="${c}"></i><span class="t"><b>${l}</b><small>${esc(s)}</small></span><b class="v">${v ? fk(v) : '0'}</b>`;
+      return act ? `<button class="tdb" data-act="${act}" aria-label="${l} : ${v ? fk(v) : 0} kcal. Voir le calcul">${row}${ic('right')}</button>` : `<div>${row}</div>`; }).join('')}</div>
     ${mode ? `<button class="dmode" data-act="goalSheet">${mode}<i>Changer</i></button>` : ''}</div>`;
 }
 
@@ -185,7 +186,7 @@ function vDep(k) {
   h += B.acts.length || B.sess.length ? `<div class="card dl2">${B.acts.map(a => { const A = A_BY[a.k] || A_BY.autre; return `<button class="drow" data-act="actEdit" data-d="${day}" data-id="${a.id}"><span class="em">${A[2]}</span><span class="t"><b>${esc(a.n || A[1])}</b><span>${esc((a.n ? A[1] + ' · ' : '') + actLine(a))}</span></span><span class="k">+${fk(a.kcal)}</span></button>`; }).join('')}
     ${B.sess.map(s => `<button class="drow" data-act="nav" data-to="s/${s.id}"><span class="em">🏋️</span><span class="t"><b>${esc(s.name)}</b><span>Séance de l’app · ${J.dur(s.min * 60)}${s.car ? ` · dont ${s.car} min de cardio` : ''}</span></span><span class="k">+${fk(s.kcal)}</span></button>`).join('')}</div>`
     : `<button class="card empty dadd" data-act="actAdd" data-d="${day}"><b>Rien de noté</b>Sport, boulot debout ou physique, ménage… ajoute ce que tu as fait.</button>`;
-  h += `<p class="src">Estimations pour ${fk(kgNow())} kg et ${fk(Math.round(heightM() * 100))} cm. Métabolisme de base : Mifflin-St Jeor. Pas : une foulée ≈ 41 % de ta taille, 0,8 kcal par kg et par km (10 000 pas ≈ ${fk(stepKcal(10000))} kcal pour toi) ; au moins 4 000 pas comptés, sans ceux faits pendant les activités notées (marche, course, boulot…). Sport : MET du Compendium des activités physiques × ton poids × la durée (séances de l’app : 5 MET). Boulot et maison : (MET − 1) × ton poids × la durée, car ça dure des heures et ton métabolisme de base compte déjà ce temps-là. Digestion : 10 %. Vérifie avec ton poids sur 2 à 3 semaines.</p>`;
+  h += `<p class="src">Estimations pour ${fk(kgNow())} kg et ${fk(Math.round(heightM() * 100))} cm. Métabolisme de base : ${esc(N().bmrName ? N().bmrName() : 'Mifflin-St Jeor')} (touche sa ligne pour voir le calcul). Pas : une foulée ≈ 41 % de ta taille, 0,8 kcal par kg et par km (10 000 pas ≈ ${fk(stepKcal(10000))} kcal pour toi) ; au moins 4 000 pas comptés, sans ceux faits pendant les activités notées (marche, course, boulot…). Sport : MET du Compendium des activités physiques × ton poids × la durée (séances de l’app : 5 MET). Boulot et maison : (MET − 1) × ton poids × la durée, car ça dure des heures et ton métabolisme de base compte déjà ce temps-là. Digestion : 10 %. Vérifie avec ton poids sur 2 à 3 semaines.</p>`;
   return h;
 }
 
@@ -197,6 +198,7 @@ function actSheet() {
   if (!A || av.pick) { const g = L => L.map(([k, n, e]) => `<button class="${k === av.k ? 'on' : ''}" data-act="avK" data-k="${k}"><span>${e}</span>${esc(n)}</button>`).join('');
     J.openSheet(`${hd}<p class="tx">Qu’est-ce que tu as fait ?</p>
     ${!av.id && J.ai && J.ai.offer() ? `<div class="opts jr-opt"><button class="opt two" data-act="depAI" data-d="${av.day}"><span class="sn">✨</span><span style="flex:1">Le raconter à l’IA<small>« 7 h à l’entrepôt, puis foot le soir »</small></span>${ic('right')}</button></div>` : ''}
+    ${!av.id ? `<div class="opts ps-opt"><button class="opt two" data-act="pastNew" data-d="${av.day}"><span class="sn">🏋️</span><span style="flex:1">Une séance de muscu de l’app<small>Avec tes exercices et tes séries : elle va dans ton historique</small></span>${ic('right')}</button></div>` : ''}
     <p class="lb grp">Sport</p><div class="acg">${g(ACTS.filter(a => !a[6]))}</div>
     <p class="lb grp">Boulot, maison</p><div class="acg">${g(ACTS.filter(a => a[6]))}</div>`, 'top'); return; }
   J.openSheet(`${hd}

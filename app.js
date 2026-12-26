@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '36';
+const APP_V = '37';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -144,6 +144,8 @@ function normalize(d) {
   if (!d.rkSeen || typeof d.rkSeen !== 'object') d.rkSeen = null;
   if (!d.ai || typeof d.ai !== 'object') d.ai = { key: '', model: '' };
   if (d.profile === undefined) d.profile = null;
+  /* v37 : métabolisme de base réglé à la main (% de gras ou chiffre) ; invalide → calcul automatique */
+  if (d.profile && d.profile.bm != null) { const b = d.profile.bm; if (!(b && (b.m === 'bf' ? b.bf >= 3 && b.bf <= 60 : b.m === 'kc' && b.kc >= 800 && b.kc <= 4000))) delete d.profile.bm; }
   if (d.phase === undefined) d.phase = null;
   d.weights.sort((a, b) => a.t - b.t);
   const have = new Set(d.exercises.map(e => e.id));
@@ -278,10 +280,12 @@ function bestBefore(exId, t, excl) {
   return b;
 }
 function prBase(exId) { const a = db.active; return a && a.editing ? bestBefore(exId, a.start, a.editing) : (prPass().best[exId] || EMPTYB); }
-function lastItem(exId, excl) {
-  for (let i = db.sessions.length - 1; i >= 0; i--) { const s = db.sessions[i]; if (s.id === excl) continue; const it = s.items.find(x => x.ex === exId); if (it) return { s, it }; }
+function lastItem(exId, excl, before = Infinity) {
+  for (let i = db.sessions.length - 1; i >= 0; i--) { const s = db.sessions[i]; if (s.id === excl || s.start >= before) continue; const it = s.items.find(x => x.ex === exId); if (it) return { s, it }; }
   return null;
 }
+/* séance modifiée ou ajoutée après coup : « la dernière fois » = avant ce jour-là */
+const lastFor = exId => { const a = db.active; return lastItem(exId, a && a.editing, a && a.editing ? a.start : Infinity); };
 function prevOf(it, si, L) {
   if (!L) return null;
   const kind = kindOf(it.sets[si]); let k = 0;
@@ -399,7 +403,7 @@ function nextUp() {
   const a = db.active; if (!a) return '';
   for (const it of a.items) {
     const si = it.sets.findIndex(s => !s.done); if (si < 0) continue;
-    const e = exById(it.ex), st = it.sets[si], ph = placeholder(it, si, lastItem(it.ex, a.editing), e) || {}, v = {};
+    const e = exById(it.ex), st = it.sets[si], ph = placeholder(it, si, lastFor(it.ex), e) || {}, v = {};
     for (const f of fieldsOf(e)) v[f] = st[f] ?? ph[f] ?? null;
     const ok = e.type === 'dur' || isCar(e) ? v.d > 0 : v.r > 0 && (e.type !== 'wr' || v.w != null);
     return `${e.name}${isCar(e) ? '' : ' · ' + (st.t === 'w' ? 'échauffement' : 'série ' + setNumber(it, si))}${ok ? ' · ' + setTxt(v, e) : ''}`;
@@ -454,12 +458,12 @@ function renderTabs() {
   const t = TAB[route[0]] || '';
   if (SEGS[t] && SEGS[t].some(x => x[0] === route[0])) lastSeg[t] = route[0];
   document.querySelectorAll('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('#tabs .tb-main span').textContent = db.active ? 'En cours' : 'Séance';
+  $('#tabs .tb-main span').textContent = db.active ? (db.active.editing ? 'À finir' : 'En cours') : 'Séance';
 }
 function renderLive() {
   const el = $('#live'), a = db.active;
   if (!a || route[0] === 'wk' || route[0] === 'go') { el.hidden = true; return; }
-  el.innerHTML = `<span class="t"><b>${a.editing ? 'Modification · ' : ''}${esc(a.name)}</b><span class="num">${a.editing ? 'Non enregistrée' : 'En cours · <span data-tk="el"></span>'}</span></span>${a.editing ? '' : liveRest(db.timer)}`;
+  el.innerHTML = `<span class="t"><b>${a.editing ? (a.retro ? 'Séance passée · ' : 'Modification · ') : ''}${esc(a.name)}</b><span class="num">${a.editing ? (a.retro ? 'Pas encore ajoutée' : 'Non enregistrée') : 'En cours · <span data-tk="el"></span>'}</span></span>${a.editing ? '' : liveRest(db.timer)}`;
   el.hidden = false; tick();
 }
 let abTh = 4;
@@ -552,7 +556,7 @@ function histCard(s) {
 }
 
 /* ---------- séance en cours ---------- */
-function autoName() { const h = new Date().getHours(); return h < 11 ? 'Séance du matin' : h < 14 ? 'Séance du midi' : h < 18 ? 'Séance de l’après-midi' : 'Séance du soir'; }
+function autoName(t = Date.now()) { const h = new Date(t).getHours(); return h < 11 ? 'Séance du matin' : h < 14 ? 'Séance du midi' : h < 18 ? 'Séance de l’après-midi' : 'Séance du soir'; }
 function newItem(exId, n, target) {
   const L = lastItem(exId);
   let sets;
@@ -581,23 +585,24 @@ function vWorkout() {
   return `
   <div class="wkh" id="wkh">
     <button class="icb" data-act="nav" data-to="home" aria-label="Réduire la séance">${ic('down')}</button>
-    <button class="ttl" data-act="rename" aria-label="Renommer la séance"><b>${esc(a.name)}</b><span class="num">${ed ? esc(DF.day.format(a.start)) : `Séance · <span data-tk="el">${clock((Date.now() - a.start) / 1000)}</span>`}</span></button>
-    <button class="fin" data-act="finish">${ed ? 'Enregistrer' : 'Terminer'}</button>
+    <button class="ttl" data-act="${ed ? 'wkWhen' : 'rename'}" aria-label="${ed ? 'Nom, jour et heures de la séance' : 'Renommer la séance'}"><b>${esc(a.name)}</b><span class="num">${ed ? esc(`${DF.short.format(a.start)} · ${DF.time.format(a.start)}–${DF.time.format(a.end)}`) : `Séance · <span data-tk="el">${clock((Date.now() - a.start) / 1000)}</span>`}</span></button>
+    <button class="fin" data-act="finish">${ed ? (a.retro ? 'Ajouter' : 'Enregistrer') : 'Terminer'}</button>
   </div>
   ${hook('tip', 'wk3')}
   ${ed ? '' : hook('wkTop')}
-  <div class="lrow wkl"><span class="lb">${ed ? 'Modification' : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} ${onlyCar ? 'blocs' : 'séries'}</span></div>
+  <div class="lrow wkl"><span class="lb">${ed ? (a.retro ? 'Séance passée' : 'Modification') : 'En cours'}</span><span class="lb">${plural(a.items.length, 'exercice')}</span><span class="lb num">${done}/${tot} ${onlyCar ? 'blocs' : 'séries'}</span></div>
+  ${ed && tot > done ? `<div class="pa-all"><span>${a.retro ? 'Coche ✓ les séries faites. Gris = ta dernière fois avant ce jour-là.' : 'Les séries pas cochées ne seront pas gardées.'}</span><button class="ghost sm" data-act="pastAll">Tout cocher</button></div>` : ''}
   ${a.items.map(excCard).join('') || '<div class="card empty"><b>Séance vide</b>Ajoute ton premier exercice.</div>'}
   <div class="wk-end">
     <button class="btn wide" data-act="addEx">Ajouter des exercices</button>
-    <button class="ghost wide red" data-act="discard">${ed ? 'Annuler les modifications' : 'Abandonner la séance'}</button>
+    <button class="ghost wide red" data-act="discard">${ed ? (a.retro ? 'Ne pas ajouter cette séance' : 'Annuler les modifications') : 'Abandonner la séance'}</button>
   </div>`;
 }
 /* une ligne par série : numéro (touche = type de série / supprimer), valeurs (grises = proposées, touche = pavé), ✓.
    Le nom ouvre « comment faire » ; repos, note, objectif… sont dans « … ». */
 function excCard(it, ii) {
   const a = db.active, e = exById(it.ex), car = isCar(e);
-  const L = lastItem(it.ex, a.editing), C = colsOf(e, it, L);
+  const L = lastFor(it.ex), C = colsOf(e, it, L);
   const flags = itemFlags(e, it.sets, prBase(it.ex), s => s.done);
   const rows = it.sets.map((st, si) => {
     const ph = placeholder(it, si, L, e);
@@ -631,7 +636,7 @@ function toggleSet(ii, si) {
   const e = exById(it.ex);
   unlockAudio();
   if (st.done) { st.done = false; const t = db.timer; if (t && t.ex === it.ex && t.si === si) db.timer = null; save(true); update(); return; }
-  const ph = placeholder(it, si, lastItem(it.ex, a.editing), e);
+  const ph = placeholder(it, si, lastFor(it.ex), e);
   for (const f of fieldsOf(e)) if (st[f] == null && ph && ph[f] != null) st[f] = ph[f];
   const cm = isCar(e) ? fieldsOf(e).find(f => !(st[f] > 0) && !(st[f] === 0 && FX(e, f).lo === 0)) : null;   /* cardio : chaque réglage noté */
   if (cm || !valid(st, e)) { const miss = cm || fieldsOf(e).find(f => f === 'w' ? (e.type === 'wr' && st.w == null) : !(st[f] > 0)) || fieldsOf(e)[0]; openPad(ii, si, miss); return; }   /* le pavé pose la question */
@@ -650,7 +655,7 @@ function toggleSet(ii, si) {
    Une case : − / + (pas écrit sur le bouton) ou les chiffres ; un seul bouton en bas (« Suivant » puis « Valider »). ---------- */
 let pad = null;
 function openPad(ii, si, f) {
-  const it = db.active.items[ii], e = exById(it.ex), C = colsOf(e, it, lastItem(it.ex, db.active.editing));
+  const it = db.active.items[ii], e = exById(it.ex), C = colsOf(e, it, lastFor(it.ex));
   pad = { ii, si, f: C.includes(f) ? f : C[0], buf: '', fresh: true };
   document.body.classList.add('pad');
   update();
@@ -662,7 +667,7 @@ function openPad(ii, si, f) {
   });
 }
 function closePad() { if (!pad) return; pad = null; document.body.classList.remove('pad'); $('#pad').hidden = true; }
-function padCtx() { const a = db.active; if (!pad || !a) return null; const it = a.items[pad.ii], st = it && it.sets[pad.si]; if (!st) return null; const e = exById(it.ex); const L = lastItem(it.ex, a.editing), pv = prevOf(it, pad.si, L); return { a, it, st, e, pv, L, ph: placeholder(it, pad.si, L, e), cols: colsOf(e, it, L) }; }
+function padCtx() { const a = db.active; if (!pad || !a) return null; const it = a.items[pad.ii], st = it && it.sets[pad.si]; if (!st) return null; const e = exById(it.ex); const L = lastFor(it.ex), pv = prevOf(it, pad.si, L); return { a, it, st, e, pv, L, ph: placeholder(it, pad.si, L, e), cols: colsOf(e, it, L) }; }
 const stepOf = f => f === 'w' ? db.settings.step : f === 'r' ? 1 : 15;
 const rawOf = (v, f) => f === 'w' ? String(v).replace('.', ',') : String(v);
 const key = n => `<button data-act="padKey" data-k="${n}">${n}</button>`;
@@ -944,7 +949,7 @@ function carColsSheet(id) {
 }
 function openStartSheet() {
   openSheet(`<div class="sh"><b class="h2">Démarrer</b></div><button class="btn wide" data-act="start">Séance libre</button>
-    <div class="opts" style="margin-top:12px"><button class="opt two" data-act="mxNew">${ic('trophy')}<span style="flex:1">Noter un max<small>Un record que tu connais, même fait avant l’app</small></span>${ic('right')}</button>${hook('startOpts')}</div>
+    <div class="opts" style="margin-top:12px"><button class="opt two" data-act="pastNew">${ic('cal')}<span style="flex:1">Séance déjà faite<small>Oubliée ou faite avant l’app : jour, heures, séries</small></span>${ic('right')}</button><button class="opt two" data-act="mxNew">${ic('trophy')}<span style="flex:1">Noter un max<small>Un record que tu connais, même fait avant l’app</small></span>${ic('right')}</button>${hook('startOpts')}</div>
     ${db.routines.length ? `<p class="lb grp" style="margin:18px 4px 8px">Routines</p><div class="opts">${db.routines.map(r => `<button class="opt two" data-act="start" data-id="${r.id}"><span style="flex:1">${esc(r.name)}<small>${plural(r.items.length, 'exercice')}</small></span>${ic('right')}</button>`).join('')}</div>` : ''}`);
 }
 
@@ -973,14 +978,84 @@ function rtDiff(r, a) {
   if (!out.length && R.join('|') !== S.join('|')) out.push('exercices dans un autre ordre');
   return out;
 }
-function discardNow() { const ed = db.active && db.active.editing; db.active = null; db.timer = null; closePad(); save(true); go(ed ? 's/' + ed : 'home'); }
+function discardNow() { const a = db.active, ed = a && a.editing, re = a && a.retro; db.active = null; db.timer = null; closePad(); save(true); go(re ? 'hist' : ed ? 's/' + ed : 'home'); }
+
+/* ---------- séance déjà faite (v37, user : « ajouter des séances que j'avais déjà faites, genre je mets le temps ») ----------
+   Même écran que « Modifier » une séance : db.active.editing = id (+ retro = 1) → pas de chrono, pas de repos, valeurs grises =
+   la dernière fois AVANT ce jour-là (lastFor), « Tout cocher ». commit la range à sa date (tri) : elle compte partout (historique,
+   records, rangs, planning, dépense du jour = 5 MET × poids × durée). Début / fin modifiables aussi en modifiant une séance. */
+let ps = null;   /* brouillon : { rid, day 'AAAA-MM-JJ', t0 'HH:MM', t1 'HH:MM', min, edit, t1Set } */
+const dkeyL = t => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const hhmm = t => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const atHM = (day, hm) => { const [y, m, d] = day.split('-').map(Number), [H, M] = String(hm || '').split(':').map(Number); return new Date(y, m - 1, d, H || 0, M || 0).getTime(); };
+function usualMin(rid) {   /* durée habituelle : médiane des 5 dernières séances de cette routine (ou de toutes), sinon 1 h */
+  const L = db.sessions.filter(s => s.end && (!rid || s.routine === rid)).slice(-5).map(s => Math.round((s.end - s.start) / 6e4)).filter(m => m >= 10 && m <= 240).sort((a, b) => a - b);
+  return L.length ? Math.max(10, Math.round(L[L.length >> 1] / 5) * 5) : 60;
+}
+/* fin avant le début = finie après minuit */
+function psWhen() { const s = atHM(ps.day, ps.t0); let e = atHM(ps.day, ps.t1); if (e <= s) e += 864e5; return { s, e, min: Math.round((e - s) / 6e4) }; }
+function psErr(w) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(ps.day || '') || !ps.t0 || !ps.t1 || !isFinite(w.s) || !isFinite(w.e)) return 'Choisis le jour, le début et la fin';
+  if (w.min < 5) return 'Au moins 5 minutes';
+  if (w.min > 300) return 'Plus de 5 h : vérifie le début et la fin';
+  if (w.e > Date.now() + 6e4) return 'Cette heure-là n’est pas encore passée';
+  return '';
+}
+function psTxt() {
+  const w = psWhen(), err = psErr(w); if (err) return `<b class="red">${err}</b>`;
+  const ex = ps.edit && db.active ? db.active.editing : null, o = db.sessions.find(x => x.id !== ex && x.end && x.start < w.e && x.end > w.s), k = burnKcal(w.min * 60);
+  return `Durée : <b>${dur(w.min * 60)}</b>${dkeyL(w.e) !== ps.day ? ' (finie le lendemain)' : ''}${k ? ` · ≈ ${k} kcal dépensées` : ''}${o ? `<br><b class="red">Tu as déjà « ${esc(o.name)} » à ce moment-là.</b>` : ''}`;
+}
+function pastSheet(o = {}) {
+  if (db.active) { toast(db.active.editing ? 'Termine d’abord la modification en cours' : 'Une séance est déjà en cours'); go('wk'); return; }
+  const today = dkeyL(Date.now()), early = new Date().getHours() < 5;   /* avant 5 h du matin : sûrement la séance d'hier soir */
+  const day = /^\d{4}-\d\d-\d\d$/.test(o.day || '') && o.day <= today ? o.day : early ? dkeyL(Date.now() - 864e5) : today, m = usualMin(null);
+  let t0, t1;
+  if (day === today) { const e = Math.floor(Date.now() / 3e5) * 3e5; t1 = hhmm(e); t0 = hhmm(Math.max(dayStart(e), e - m * 6e4)); }
+  else { t0 = (db.plan && /^\d\d:\d\d$/.test(db.plan.time || '') && db.plan.time) || '18:00'; t1 = hhmm(atHM(day, t0) + m * 6e4); }
+  ps = { rid: null, day, t0, t1, min: m, edit: false, t1Set: false };
+  psRender();
+}
+function psRender() {
+  const a = db.active, today = dkeyL(Date.now()), D3 = [[today, 'Aujourd’hui'], [dkeyL(Date.now() - 864e5), 'Hier'], [dkeyL(Date.now() - 2 * 864e5), 'Avant-hier']];
+  openSheet(`<div class="sh"><b class="h2">${ps.edit && !a.retro ? 'Date et heure' : 'Séance déjà faite'}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
+    ${ps.edit ? `<div class="opts"><button class="opt two" data-act="rename"><span style="flex:1">${esc(a.name)}<small>Nom de la séance</small></span>${ic('edit')}</button></div>`
+      : `<p class="tx" style="margin-top:0">Oubliée, ou faite avant l’app : elle compte dans ton historique, tes records et ta dépense du jour.</p>
+    <p class="lb grp ps-l">Quoi</p><div class="chips wrap ps-r">${[['', 'Séance libre'], ...db.routines.map(r => [r.id, r.name])].map(([id, n]) => `<button class="chip ${(ps.rid || '') === id ? 'on' : ''}" data-act="psR" data-id="${id}">${esc(n)}</button>`).join('')}</div>`}
+    <p class="lb grp ps-l">Quand</p>
+    <div class="chips wrap ps-r">${D3.map(([k, l]) => `<button class="chip ${ps.day === k ? 'on' : ''}" data-act="psDay" data-d="${k}">${l}</button>`).join('')}</div>
+    <label class="ps-f"><span>Jour</span><input class="inp" type="date" id="psd" value="${ps.day}" max="${today}" min="${dkeyL(Date.now() - 5 * 365 * 864e5)}" data-in="psd"></label>
+    <div class="ps-t"><label class="ps-f"><span>Début</span><input class="inp" type="time" id="ps0" value="${ps.t0}" data-in="pst" data-k="t0"></label><label class="ps-f"><span>Fin</span><input class="inp" type="time" id="ps1" value="${ps.t1}" data-in="pst" data-k="t1"></label></div>
+    <p class="tx" id="psx">${psTxt()}</p>
+    <button class="btn wide" data-act="${ps.edit ? 'psOk' : 'psGo'}">${ps.edit ? 'OK' : 'Continuer : les exercices'}</button>`);
+}
+/* après un choix : puces, champs et durée mis à jour sur place (un sélecteur natif ouvert le reste) */
+function psSync() {
+  document.querySelectorAll('#sheets [data-act="psDay"]').forEach(b => b.classList.toggle('on', b.dataset.d === ps.day));
+  document.querySelectorAll('#sheets [data-act="psR"]').forEach(b => b.classList.toggle('on', b.dataset.id === (ps.rid || '')));
+  const d = $('#psd'), e = $('#ps1'), x = $('#psx');
+  if (d && d.value !== ps.day) d.value = ps.day;
+  if (e && e.value !== ps.t1) e.value = ps.t1;
+  if (x) x.innerHTML = psTxt();
+}
+function psIn(t) {
+  if (!ps) return;
+  if (t.dataset.in === 'psd') { if (/^\d{4}-\d\d-\d\d$/.test(t.value)) ps.day = t.value; }
+  else if (/^\d\d:\d\d/.test(t.value)) {
+    const k = t.dataset.k; ps[k] = t.value.slice(0, 5);
+    if (k === 't1') { ps.t1Set = true; ps.min = psWhen().min; }
+    else if (!ps.t1Set) ps.t1 = hhmm(atHM(ps.day, ps.t0) + ps.min * 6e4);   /* le début bouge : la durée reste */
+  }
+  psSync();
+}
 
 /* ---------- historique ---------- */
 let histN = 40;
 const monthC = new Map();
 const monthOf = t => { const d = new Date(t), k = d.getFullYear() * 12 + d.getMonth(); if (!monthC.has(k)) monthC.set(k, DF.month.format(t)); return monthC.get(k); };
 function vHistory() {
-  if (!db.sessions.length) return suiviHead('hist') + '<div class="card empty" style="margin-top:16px"><b>Aucune séance</b>Tes séances terminées apparaîtront ici.</div>';
+  const add = `<button class="ghost wide hs-add" data-act="pastNew">${ic('plus')}Ajouter une séance déjà faite</button>`;
+  if (!db.sessions.length) return suiviHead('hist') + '<div class="card empty" style="margin-top:16px"><b>Aucune séance</b>Tes séances terminées apparaîtront ici.</div>' + add;
   const perMonth = {}; for (const s of db.sessions) { const m = monthOf(s.start); perMonth[m] = (perMonth[m] || 0) + 1; }
   let out = '', cur = '';
   const stop = Math.max(0, db.sessions.length - histN);
@@ -990,13 +1065,13 @@ function vHistory() {
     out += histCard(s);
   }
   if (stop > 0) out += `<button class="ghost wide hist-more" data-act="histMore">Voir les séances plus anciennes (${stop})</button>`;
-  return suiviHead('hist') + out;
+  return suiviHead('hist') + add + out;
 }
 function vSession(id) {
   const s = db.sessions.find(x => x.id === id); if (!s) return notFound();
   const P = prPass().by[id] || { flags: [] };
   return `<div class="topbar"><button class="back" data-act="back">${ic('left')}Retour</button></div>
-  <div class="lrow"><span class="lb">${esc(DF.long.format(s.start))}</span><span class="lb">${DF.time.format(s.start)}</span></div>
+  <div class="lrow"><span class="lb">${esc(DF.long.format(s.start))}</span><span class="lb">${DF.time.format(s.start)}–${DF.time.format(s.end)}</span></div>
   <h1 class="h1" style="margin:12px 0 16px">${esc(s.name)}</h1>
   ${sumKpis(s)}
   ${burnLine(s)}
@@ -1301,6 +1376,7 @@ const A = {
     const a = db.active; closePad();
     const doneN = a.items.reduce((n, it) => n + it.sets.filter(s => s.done).length, 0), pend = a.items.reduce((n, it) => n + it.sets.filter(s => !s.done).length, 0);
     if (!doneN) {
+      if (a.retro) { toast(a.items.length ? 'Coche ✓ les séries faites (ou « Tout cocher »)' : 'Ajoute au moins un exercice'); return; }
       ask(a.editing ? 'Aucune série' : 'Aucune série validée', a.editing ? 'Une séance sans série sera supprimée.' : 'Valide tes séries avec ✓, ou abandonne la séance.', a.editing ? 'Supprimer la séance' : 'Abandonner', true)
         .then(ok => { if (!ok) return; if (a.editing) { db.sessions = db.sessions.filter(s => s.id !== a.editing); rev++; db.active = null; save(true); go('hist'); } else discardNow(); });
       return;
@@ -1308,15 +1384,47 @@ const A = {
     const s = buildSession(a), r = !a.editing && a.routine && db.routines.find(x => x.id === a.routine), ch = r ? rtDiff(r, a) : [];
     const prs = []; a.items.forEach(it => { const e = exById(it.ex), i = itemFlags(e, it.sets, prBase(it.ex), x => x.done).indexOf(true); if (i >= 0) prs.push(`${e.name} · ${isCar(e) ? CAR.recTxt(it.sets[i]) : setTxt(it.sets[i], e)}`); });
     updR = ch.length > 0;   /* la prochaine fois, la routine reprend cette séance (on peut décocher) */
-    openSheet(`<div class="sh"><b class="h2">${a.editing ? 'Enregistrer les modifications' : 'Terminer la séance'}</b></div>
+    openSheet(`<div class="sh"><b class="h2">${a.retro ? 'Ajouter la séance' : a.editing ? 'Enregistrer les modifications' : 'Terminer la séance'}</b></div>
+      ${a.editing ? `<p class="tx" style="margin:0 0 10px">${esc(DF.long.format(s.start))}, ${DF.time.format(s.start)}–${DF.time.format(s.end)}</p>` : ''}
       ${sumKpis(s)}
       ${burnLine(s)}
       ${prs.length ? `<ul class="prl">${prs.map(p => `<li><span class="pr" style="margin:0 8px 0 0">Record</span>${esc(p)}</li>`).join('')}</ul>` : ''}
       ${pend ? `<p class="tx">${pend} série${pend > 1 ? 's' : ''} non validée${pend > 1 ? 's' : ''} : ${pend > 1 ? 'elles ne seront pas enregistrées' : 'elle ne sera pas enregistrée'}.</p>` : ''}
       ${ch.length ? `<button class="chk" data-act="tgUpd"><span class="sw on" id="updsw"></span><span>Garder ces changements pour la prochaine fois<small>« ${esc(r.name)} » : ${esc(ch.slice(0, 4).join(' · '))}${ch.length > 4 ? ' …' : ''}</small></span></button>` : ''}
-      <div class="btns2"><button class="ghost" data-act="sheetClose">Continuer</button><button class="btn plain" data-act="commit">Enregistrer</button></div>`);
+      <div class="btns2"><button class="ghost" data-act="sheetClose">Continuer</button><button class="btn plain" data-act="commit">${a.retro ? 'Ajouter' : 'Enregistrer'}</button></div>`);
   },
   tgUpd: () => { updR = !updR; $('#updsw').classList.toggle('on', updR); },
+  pastNew: el => pastSheet({ day: el && el.dataset ? el.dataset.d : '' }),
+  psR: el => { if (!ps) return; ps.rid = el.dataset.id || null; if (!ps.t1Set) { ps.min = usualMin(ps.rid); ps.t1 = hhmm(atHM(ps.day, ps.t0) + ps.min * 6e4); } psSync(); },
+  psDay: el => { if (!ps) return; ps.day = el.dataset.d; psSync(); },
+  psGo: () => {
+    if (!ps) return; const w = psWhen(), err = psErr(w); if (err) { toast(err); return; }
+    const r = ps.rid && db.routines.find(x => x.id === ps.rid), id = uid();
+    db.active = { id, editing: id, retro: 1, name: r ? r.name : autoName(w.s), routine: r ? r.id : null, start: w.s, end: w.e, items: [] };
+    if (r) r.items.forEach(x => { const it = newItem(x.ex, x.sets, x.reps); if (x.rest > 0) it.rest = x.rest; db.active.items.push(it); });
+    ps = null; closeSheet(); save(true); go('wk');
+  },
+  wkWhen: () => {
+    const a = db.active; if (!a || !a.editing) { A.rename(); return; }
+    ps = { rid: a.routine, day: dkeyL(a.start), t0: hhmm(a.start), t1: hhmm(a.end), min: Math.round((a.end - a.start) / 6e4), edit: true, t1Set: false };
+    psRender();
+  },
+  psOk: () => {
+    const a = db.active; if (!ps || !a) return; const w = psWhen(), err = psErr(w); if (err) { toast(err); return; }
+    a.start = w.s; a.end = w.e; ps = null; closeSheet(); save(true); update();
+  },
+  /* séance modifiée / ajoutée après coup : coche toutes les séries avec les valeurs grises (comme ✓ une par une) */
+  pastAll: () => {
+    const a = db.active; if (!a) return; let n = 0, left = 0;
+    a.items.forEach(it => { const e = exById(it.ex), L = lastFor(it.ex), F = fieldsOf(e);
+      const P = it.sets.map((st, si) => st.done ? null : placeholder(it, si, L, e));   /* les valeurs grises affichées, avant d'en remplir une */
+      it.sets.forEach((st, si) => { if (st.done) return; const ph = P[si];
+        for (const f of F) if (st[f] == null && ph && ph[f] != null) st[f] = ph[f];
+        const cm = isCar(e) ? F.find(f => !(st[f] > 0) && !(st[f] === 0 && FX(e, f).lo === 0)) : null;
+        if (!cm && valid(st, e)) { st.done = true; n++; } else left++; }); });
+    save(true); update();
+    toast(n ? `${plural(n, 'série')} cochée${n > 1 ? 's' : ''}${left ? ` · ${left} à remplir à la main` : ''}` : 'Rien à cocher : remplis les séries à la main');
+  },
   commit: () => {
     const a = db.active, s = buildSession(a);
     if (a.editing) { const i = db.sessions.findIndex(x => x.id === a.editing); if (i >= 0) db.sessions[i] = s; else db.sessions.push(s); } else db.sessions.push(s);
@@ -1324,12 +1432,12 @@ const A = {
     const kept = updR && !a.editing && db.routines.find(x => x.id === a.routine);
     if (kept) kept.items = a.items.map(it => ({ ex: it.ex, sets: it.sets.filter(x => x.t !== 'w').length || 1, reps: it.target || '', ...(it.rest > 0 ? { rest: it.rest } : {}) }));
     db.active = null; db.timer = null; updR = false; rev++; save(true); closeSheet();
-    go('s/' + s.id); toast(a.editing ? 'Séance modifiée' : kept ? 'Séance enregistrée · changements gardés' : 'Séance enregistrée');
+    go('s/' + s.id); toast(a.retro ? `Séance ajoutée · ${DF.day.format(s.start)}` : a.editing ? 'Séance modifiée' : kept ? 'Séance enregistrée · changements gardés' : 'Séance enregistrée');
     hook('sessionSaved', s);
   },
   discard: async () => {
-    const ed = db.active.editing;
-    if (await ask(ed ? 'Annuler les modifications ?' : 'Abandonner la séance ?', ed ? 'La séance reste telle qu’elle était.' : 'Les séries de cette séance seront perdues.', ed ? 'Annuler les modifs' : 'Abandonner', true)) discardNow();
+    const ed = db.active.editing, re = db.active.retro;
+    if (await ask(re ? 'Ne pas ajouter cette séance ?' : ed ? 'Annuler les modifications ?' : 'Abandonner la séance ?', re ? 'Rien ne sera enregistré.' : ed ? 'La séance reste telle qu’elle était.' : 'Les séries de cette séance seront perdues.', re ? 'Ne pas l’ajouter' : ed ? 'Annuler les modifs' : 'Abandonner', true)) discardNow();
   },
 
   /* pavé */
@@ -1519,8 +1627,11 @@ document.addEventListener('input', ev => {
   else if (k === 'rname' && draft) draft.name = t.value;
   else if (k === 'reps' && draft) draft.items[+t.dataset.i].reps = t.value;
   else if (k === 'mx' && mx) { mxRead(); const p = $('#mxp'); if (p) p.innerHTML = mxPrev(); }
+  else if (k === 'psd' || k === 'pst') psIn(t);
   else hook('input', k, t);
 });
+/* champs date / heure : certains navigateurs n'envoient que « change » */
+document.addEventListener('change', ev => { const t = ev.target, k = t && t.dataset && t.dataset.in; if (k === 'psd' || k === 'pst') psIn(t); });
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Escape' && $('#sheets').innerHTML) { closeSheet(); return; }
   if (!pad || ev.target.matches('input,textarea,select') || $('#sheets').innerHTML) return;

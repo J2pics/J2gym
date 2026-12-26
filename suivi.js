@@ -60,7 +60,7 @@ function freezePast() {
 }
 const snapToday = () => { const t = D().profile && N().targets(); if (t) TG()[today()] = [t.kcal, t.p]; };
 const tgOf = k => { const x = TG()[k]; if (Array.isArray(x) && x[0] > 0) return { kcal: x[0], p: x[1] || 0 }; const t = N().targets(k); return t ? { kcal: t.kcal, p: t.p } : null; };
-for (const a of ['pfSave', 'phNew', 'phEnd', 'gsSave']) { const f = J.A[a]; if (f) J.A[a] = (...x) => { freezePast(); return f(...x); }; }
+for (const a of ['pfSave', 'phNew', 'phEnd', 'gsSave', 'bmSave']) { const f = J.A[a]; if (f) J.A[a] = (...x) => { freezePast(); return f(...x); }; }
 
 /* ---------- calculs ---------- */
 /* jour « noté » : au moins la moitié de l'objectif (ou 800 kcal) — un jour à moitié rempli fausserait les moyennes */
@@ -637,7 +637,7 @@ Object.assign(J.A, {
   revDone: () => toMaintien(),
   phStop: () => { freezePast(); const db = D(), ph = db.phase; if (ph) db.phases.push({ ...ph, end: Date.now(), endKg: N().kgNow() }); db.phase = null; J.save(true); J.closeSheet(); J.render(); J.toast('Suivi arrêté'); },
   tdeeInfo: () => J.openSheet(`<div class="sh"><b class="h2">Ta dépense réelle</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
-    <p class="tx">Le calcul du profil (Mifflin-St Jeor × activité) peut se tromper de plusieurs centaines de kcal. Ta vraie dépense se lit dans tes données : sur 3 semaines, les calories mangées moins l’évolution de ton poids (1 kg ≈ 7 700 kcal).</p>
+    <p class="tx">Le calcul du profil (métabolisme de base × activité) peut se tromper de plusieurs centaines de kcal. Ta vraie dépense se lit dans tes données : sur 3 semaines, les calories mangées moins l’évolution de ton poids (1 kg ≈ 7 700 kcal).</p>
     <p class="tx">Il faut au moins 10 jours de repas bien notés et 4 pesées sur 10 jours. Plus tu notes, plus c’est fiable ; l’app mélange la mesure et le calcul selon la fiabilité.</p>
     <p class="tx">Elle sert à recalculer ton plan de sèche et ton maintien en fin de sèche.</p>`),
   plMode: el => { pl.mode = el.dataset.v; plRefresh(); },
