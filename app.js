@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '37';
+const APP_V = '38';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -1423,7 +1423,7 @@ const A = {
         const cm = isCar(e) ? F.find(f => !(st[f] > 0) && !(st[f] === 0 && FX(e, f).lo === 0)) : null;
         if (!cm && valid(st, e)) { st.done = true; n++; } else left++; }); });
     save(true); update();
-    toast(n ? `${plural(n, 'série')} cochée${n > 1 ? 's' : ''}${left ? ` · ${left} à remplir à la main` : ''}` : 'Rien à cocher : remplis les séries à la main');
+    toast(n ? `${plural(n, 'série')} cochée${n > 1 ? 's' : ''}${left ? ` · ${left} à remplir à la main` : ''}` : 'Pas encore de valeurs grises : touche une série pour noter le poids et les reps');
   },
   commit: () => {
     const a = db.active, s = buildSession(a);
