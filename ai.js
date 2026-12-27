@@ -392,6 +392,7 @@ function context() {
     ...movesCtx(), ...ranksCtx(), ...planCtx(),
     jour_de_la_semaine: WD[(new Date().getDay() + 6) % 7],
     ...(J.suivi ? J.suivi.ctx() : {}),
+    ...(J.week ? J.week.ctx() : {}),
     ...(J.photos && J.photos.count ? { photos_progression: `${J.photos.count} photos, ${J.photos.dates().length} dates, dernières le ${J.photos.dates()[0]}` } : {})
   };
 }
@@ -505,9 +506,17 @@ const TOOLS = {
     } },
   ajouter_eau: { l: 'Eau', d: 'Ajoute de l’eau bue (ml).', p: O_({ ml: T_('NUMBER', ''), date: DATE_P }, ['ml']),
     prep: a => { const ml = Math.round(numA(a.ml, 50, 5000, 'eau')), k = dayArg(a.date); return { txt: `Eau : + ${fk(Math.round(ml / 10) / 100)} L (${dTxt(k)})`, run: () => { const W = D().water; W[k] = Math.min(10000, (W[k] || 0) + ml); return 'eau notée'; } }; } },
-  noter_sommeil: { l: 'Sommeil', d: 'Note la durée (heures) et la qualité (1 à 5) de la nuit qui finit ce matin-là.', p: O_({ heures: T_('NUMBER', ''), qualite: T_('NUMBER', '1 à 5'), date: DATE_P }, ['heures']),
-    prep: a => { const h = Math.round(numA(a.heures, 1, 16, 'heures') * 4) / 4, q = a.qualite != null ? Math.round(numA(a.qualite, 1, 5, 'qualité')) : 0, k = dayArg(a.date);
-      return { txt: `Sommeil : ${J.suivi.hTxt(h)}${q ? ` · qualité ${q}/5` : ''} (${dTxt(k)})`, run: () => { const S = J.suivi.SL(); S[k] = { h, ...(q ? { q } : S[k] && S[k].q ? { q: S[k].q } : {}) }; return 'sommeil noté'; } }; } },
+  noter_sommeil: { l: 'Sommeil', d: 'Note la nuit qui finit ce matin-là (date = jour du réveil) : heure de coucher et de réveil (HH:MM) si la personne les donne, sinon la durée en heures ; temps éveillé au lit en minutes (pour s’endormir + réveils) et qualité (1 à 5) si connus.',
+    p: O_({ coucher: T_('STRING', 'HH:MM'), reveil: T_('STRING', 'HH:MM'), heures: T_('NUMBER', 'si pas d’heures'), eveille_min: T_('NUMBER', ''), qualite: T_('NUMBER', '1 à 5'), date: DATE_P }),
+    prep: a => {
+      const k = dayArg(a.date), q = a.qualite != null ? Math.round(numA(a.qualite, 1, 5, 'qualité')) : 0, SLP = J.sleep, b = SLP.parseHM(a.coucher), w = SLP.parseHM(a.reveil);
+      let e;
+      if (b != null && w != null) { e = SLP.entry({ b, w, aw: a.eveille_min != null ? Math.round(numA(a.eveille_min, 0, 300, 'temps éveillé')) : 0, q }); if (!e) bad('heures de coucher et de réveil incohérentes (1 à 16 h au lit)'); }
+      else if (a.heures != null) e = { h: Math.round(numA(a.heures, 1, 16, 'heures') * 4) / 4, ...(q ? { q } : {}) };
+      else bad('il faut les heures de coucher et de réveil, ou la durée');
+      return { txt: `Sommeil : ${J.suivi.hTxt(e.h)}${e.b != null ? ` (${SLP.hm(e.b)} → ${SLP.hm(e.w)})` : ''}${e.q ? ` · qualité ${e.q}/5` : ''} (${dTxt(k)})`,
+        run: () => { const S = J.suivi.SL(); if (!e.q && S[k] && S[k].q) e.q = S[k].q; S[k] = e; return 'sommeil noté'; } };
+    } },
   noter_ressenti: { l: 'Ressenti', d: 'Note le ressenti du jour de 1 (très bas) à 5 (très haut) : énergie, faim, humeur, stress.', p: O_({ energie: T_('NUMBER', ''), faim: T_('NUMBER', ''), humeur: T_('NUMBER', ''), stress: T_('NUMBER', ''), date: DATE_P }),
     prep: a => { const k = dayArg(a.date), K = { energie: 'en', faim: 'fa', humeur: 'hu', stress: 'st' }, o = {}; for (const [n, x] of Object.entries(K)) if (a[n] != null) o[x] = Math.round(numA(a[n], 1, 5, n)); if (!Object.keys(o).length) bad('rien à noter');
       return { txt: `Ressenti (${dTxt(k)}) : ${Object.entries(o).map(([x, v]) => `${{ en: 'énergie', fa: 'faim', hu: 'humeur', st: 'stress' }[x]} ${v}/5`).join(', ')}`, run: () => { const F = J.suivi.FE(); F[k] = { ...(F[k] || {}), ...o }; return 'ressenti noté'; } }; } },

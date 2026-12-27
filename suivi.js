@@ -6,7 +6,8 @@
      dépense réelle estimée (repas notés + évolution du poids), « Pourquoi je ne perds pas ? ».
    - Plan (#/objectif) : poids visé + date (ou rythme) → déficit léger / modéré / gros, objectif calories, pauses diète,
      puis remontée progressive (reverse diet). Moins de 18 ans : déficit léger seulement.
-   Données : db.sleep[jour] = { h, q }, db.feel[jour] = { en, fa, hu, st, li }, db.cycle = { on, starts: [jours] }. */
+   Données : db.sleep[jour] = { h, q, b, w, aw } (v39 : coucher, réveil et temps éveillé, notés sur la roue de sommeil.js),
+   db.feel[jour] = { en, fa, hu, st, li }, db.cycle = { on, starts: [jours] }. */
 (() => {
 'use strict';
 const J = window.J2;
@@ -320,18 +321,17 @@ function cycleInfo() {
 
 /* ---------- check-in du matin ---------- */
 let ci = null;
-const lastSleep = () => { const S = SL(), K = Object.keys(S).sort(); for (let i = K.length - 1; i >= 0; i--) if (S[K[i]] && S[K[i]].h) return S[K[i]]; return null; };
 const weighedOn = k => D().weights.find(w => dk(w.t) === k);
 function ciOpen(k = today()) {
-  const s = SL()[k] || {}, f = FE()[k] || {}, prev = lastSleep();
-  ci = { k, h: s.h || (prev ? prev.h : 7.5), q: s.q || 0, en: f.en || 0, fa: f.fa || 0, hu: f.hu || 0, st: f.st || 0, li: f.li || 0, rg: CY().starts.includes(k) };
+  const f = FE()[k] || {}, sd = J.sleep.draft(k);   /* la nuit : notée, sinon tes heures habituelles (sommeil.js) */
+  ci = { k, b: sd.b, w: sd.w, aw: sd.aw, q: sd.q, en: f.en || 0, fa: f.fa || 0, hu: f.hu || 0, st: f.st || 0, li: f.li || 0, rg: CY().starts.includes(k) };
+  J.sleep.use(ci);
   const w = weighedOn(k), kgN = N().kgNow();
   const scale = (key, label, L) => `<div class="ci-r"><span class="ci-l">${label}</span><div class="ci-s" role="radiogroup" aria-label="${esc(label.replace(/<[^>]+>/g, ''))}">${L.map((x, i) => `<button class="${ci[key] === i + 1 ? 'on' : ''}" data-act="ciSet" data-k="${key}" data-v="${i + 1}" role="radio" aria-checked="${ci[key] === i + 1}">${x}</button>`).join('')}</div></div>`;
   J.openSheet(`<div class="sh"><b class="h2">Check-in ${k === today() ? 'du matin' : '· ' + esc(DF.day.format(fromKey(k)))}</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <p class="tx">20 secondes. Sommeil, faim, énergie : c’est souvent ce qui explique une sèche qui bloque.</p>
-    <p class="lb grp">Sommeil cette nuit</p>
-    <div class="ci-h"><button class="icb f" data-act="ciH" data-d="-0.25" aria-label="Moins 15 minutes">−</button><b id="cih" class="num">${hTxt(ci.h)}</b><button class="icb f" data-act="ciH" data-d="0.25" aria-label="Plus 15 minutes">+</button></div>
-    <div class="ci-hq">${[5, 6, 7, 8, 9].map(h => `<button class="chip" data-act="ciHs" data-v="${h}">${h} h</button>`).join('')}</div>
+    <p class="lb grp">Ta nuit <small>glisse la lune et le soleil</small></p>
+    ${J.sleep.block()}
     ${scale('q', 'Qualité', QUAL)}
     <p class="lb grp">Comment tu te sens</p>
     ${FEEL.filter(([key]) => key !== 'li' || !minor()).map(([key, l, L]) => scale(key, key === 'li' ? l + ' <small>(facultatif)</small>' : l, L)).join('')}
@@ -534,6 +534,7 @@ function vBilan() {
   const k = today(), done = !!(SL()[k] || FE()[k]);
   h += J.hook('tip', 'bilan');
   h += `<div class="card bv lv-${v.lvl}"><div class="lrow"><span class="lb">Cette semaine</span><span class="lvp">${LV[v.lvl]}</span></div><b class="h2">${esc(v.t)}</b><p>${esc(v.d)}</p>${v.acts && v.acts.length ? `<div class="bv-b">${vActs(v)}</div>` : ''}${v.art ? `<button class="lk" data-act="art" data-id="${v.art}">Comprendre ›</button>` : ''}</div>`;
+  if (J.week) h += J.week.bilanRows();   /* v39 : compte rendu de la semaine, sommeil */
   const fiG = N().fiberGoal();
   h += `<div class="sec"><span class="lb ink">7 derniers jours</span><span class="dim" style="font-size:12.5px">${plural(st.ok.length, 'jour')} noté${st.ok.length > 1 ? 's' : ''}</span></div>
   <div class="card bk">
@@ -554,7 +555,7 @@ function vBilan() {
   else h += `<div class="card rt2 dim0"><p>${real.odd ? 'Les chiffres ne collent pas (des jours oubliés ?). Note tout pendant 2 semaines pour la mesurer.' : `Il faut 3 semaines de données : encore <b>${plural(Math.max(0, 10 - real.logged), 'jour')}</b> de repas notés et <b>${plural(Math.max(0, 4 - real.wn), 'pesée')}</b>${real.span < 10 && real.wn >= 2 ? ' sur au moins 10 jours' : ''}.`}</p></div>`;
   /* sommeil et ressenti */
   h += `<div class="sec"><span class="lb ink">Sommeil et ressenti</span><button class="lk" data-act="ciOpen">${done ? 'Modifier' : '+ Noter'}</button></div>
-  <div class="card slw">${sleepChart()}<div class="slk"><span><i class="b"></i>heures de sommeil</span><span><i class="l"></i>${sleepMin()} h conseillées</span><span><i class="e"></i>énergie : <b class="eg">bonne</b> / <b class="eb">basse</b></span></div>
+  <div class="card slw"><button class="slw-b" data-act="nav" data-to="sommeil" aria-label="Mon sommeil en détail">${sleepChart()}</button><div class="slk"><span><i class="b"></i>heures de sommeil</span><span><i class="l"></i>${sleepMin()} h conseillées</span><span><i class="e"></i>énergie : <b class="eg">bonne</b> / <b class="eb">basse</b></span></div>
     ${fe.n ? `<div class="fe4">${FEEL.filter(([x]) => x !== 'li' || (!minor() && fe.liN)).map(([x, l]) => fe[x] != null ? `<div><span>${l}</span><b>${esc(feelWord(x, fe[x]))}</b></div>` : '').join('')}</div>` : '<p class="tline">Fais le check-in le matin pour suivre ton énergie, ta faim, ton humeur et ton stress.</p>'}
     ${cy ? `<p class="tline">Cycle : jour ${cy.day}${cy.known ? ` sur ${cy.len}` : ''} · prochaines règles vers le ${esc(DF.short.format(cy.next))}</p>` : ''}</div>`;
   /* plan */
@@ -578,7 +579,7 @@ J.on('homeTop', () => {
   const k = today(), s = SL()[k], f = FE()[k], A = alerts().filter(a => a.lvl !== 'ok'), top = A[0];
   let h = '';
   if (!s && !f) h += `<button class="card ci-card" data-act="ciOpen">${ic('moon')}<span class="t"><b>Check-in du matin</b><span>Sommeil, énergie, faim : 20 secondes</span></span><span class="go">→</span></button>`;
-  else h += `<button class="ci-done" data-act="ciOpen">${ic('moon')}<span>${s && s.h ? `Dormi <b>${hTxt(s.h)}</b>` : 'Check-in fait'}${f && f.en ? ` · énergie ${esc(feelWord('en', f.en).toLowerCase())}` : ''}${f && f.fa ? ` · faim ${esc(feelWord('fa', f.fa).toLowerCase())}` : ''}</span><i aria-hidden="true">✓</i></button>`;
+  else h += `<button class="ci-done" data-act="ciOpen">${ic('moon')}<span>${s && s.h ? `Dormi <b>${hTxt(s.h)}</b>${J.sleep && J.sleep.timed(s) ? ` (${J.sleep.hm(s.b)} → ${J.sleep.hm(s.w)})` : ''}` : 'Check-in fait'}${f && f.en ? ` · énergie ${esc(feelWord('en', f.en).toLowerCase())}` : ''}${f && f.fa ? ` · faim ${esc(feelWord('fa', f.fa).toLowerCase())}` : ''}</span><i aria-hidden="true">✓</i></button>`;
   if (top) h += `<button class="al-h lv-${top.lvl}" data-act="nav" data-to="bilan"><i aria-hidden="true">!</i><span><b>${esc(top.t)}</b>${A.length > 1 ? `<small>+ ${A.length - 1} ${A.length > 2 ? 'autres points' : 'autre point'} dans ton bilan</small>` : '<small>Voir le bilan</small>'}</span>${ic('right')}</button>`;
   return h;
 });
@@ -591,7 +592,8 @@ function ctx() {
     bilan_semaine: { verdict: v.t + ' : ' + v.d, tendance_poids: tr.ok ? `${r1(tr.wk)} kg/sem (${Math.round(tr.pct * 100) / 100} %/sem)` : 'pas assez de pesées',
       jours_notes_7j: st.ok.length, kcal_moy: st.kcal != null ? Math.round(st.kcal) : null, proteines_moy_g: st.p != null ? Math.round(st.p) : null,
       fibres_moy_g: st.fi != null ? Math.round(st.fi) : null, objectif_fibres_g: N().fiberGoal(), lipides_moy_g: st.f != null ? Math.round(st.f) : null },
-    sommeil_7j: sl.n ? { heures_moy: r1(sl.h), nuits_notees: sl.n, qualite_moy_sur_5: sl.q ? r1(sl.q) : null, conseille_h: sleepMin() } : 'non noté',
+    sommeil_7j: sl.n ? { heures_moy: r1(sl.h), nuits_notees: sl.n, qualite_moy_sur_5: sl.q ? r1(sl.q) : null, conseille_h: sleepMin(),
+      ...(J.sleep ? (r => r.nT ? { coucher_habituel: J.sleep.hm(r.bed), reveil_habituel: J.sleep.hm(r.wake), ecart_moyen_du_coucher_min: r.mad != null ? Math.round(r.mad) : null, dette_7_nuits_h: r1(r.debt), eveille_au_lit_min: Math.round(r.aw || 0) } : {})(J.sleep.range(lastDays(7))) : {}) } : 'non noté',
     ressenti_7j: fe.n ? Object.fromEntries(FEEL.filter(([x]) => fe[x] != null).map(([x, l]) => [l.toLowerCase(), `${r1(fe[x])}/5 (${feelWord(x, fe[x])})`])) : 'non noté',
     depense_reelle: real.ok ? { kcal: real.kcal, fiabilite: real.q, calcul_profil: real.form } : 'pas assez de données (3 semaines de repas + pesées)',
     alertes: A.map(a => a.t)
@@ -612,19 +614,18 @@ function plRefresh() { if (J.route[0] !== 'objectif') return; const a = document
 Object.assign(J.A, {
   ciOpen: el => ciOpen(el && el.dataset && el.dataset.k ? el.dataset.k : today()),
   ciSet: el => { const key = el.dataset.k, v = +el.dataset.v; ci[key] = ci[key] === v ? 0 : v; el.parentNode.querySelectorAll('button').forEach(b => { const on = +b.dataset.v === ci[key]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }); },
-  ciH: el => { ci.h = Math.max(0, Math.min(16, Math.round((ci.h + +el.dataset.d) * 4) / 4)); $('#cih').textContent = hTxt(ci.h); },
-  ciHs: el => { ci.h = +el.dataset.v; $('#cih').textContent = hTxt(ci.h); },
   ciRg: () => { ci.rg = !ci.rg; const s = $('#cirg'); if (s) s.classList.toggle('on', ci.rg); },
   cyOn: () => { CY().on = true; J.save(); const w = $('#cicy'); if (w) w.innerHTML = cycleRow(); },
   ciSave: () => {
     if (!ci) return;
-    const k = ci.k, s = SL(), f = FE(), i = $('#cikg'), raw = i && i.value.trim();
+    const k = ci.k, s = SL(), f = FE(), i = $('#cikg'), raw = i && i.value.trim(), e = J.sleep.entry(ci);
+    if (!e) { J.toast('Vérifie tes heures de coucher et de réveil'); return; }
     if (raw) { const v = parseFloat(raw.replace(',', '.')); if (!(v > 25 && v < 350)) { J.toast('Poids invalide'); return; } N().addWeight(r1(v), k === today() ? Date.now() : fromKey(k) + 8 * 3600e3); }
-    if (ci.h > 0) s[k] = { h: ci.h, ...(ci.q ? { q: ci.q } : {}) };
+    s[k] = e;
     const fv = {}; for (const [x] of FEEL) if (ci[x]) fv[x] = ci[x];
     if (Object.keys(fv).length) f[k] = fv; else delete f[k];
     if (fem() && CY().on) { const C = CY(); C.starts = C.starts.filter(x => x !== k); if (ci.rg) C.starts.push(k); C.starts.sort(); }
-    const short = ci.h > 0 && ci.h < sleepMin(); ci = null;
+    const short = e.h < sleepMin(); ci = null; J.sleep.use(null);
     J.save(true); J.closeSheet(); J.render();
     J.toast(short ? 'Check-in noté · nuit courte : essaie de te coucher plus tôt ce soir' : 'Check-in noté');
   },

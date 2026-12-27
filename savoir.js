@@ -17,6 +17,17 @@ const S = {
   tasali: ['Tasali et al., JAMA Intern Med 2022 : dormir plus fait manger moins', 'https://doi.org/10.1001/jamainternmed.2021.8098'],
   aasmTeen: ['American Academy of Sleep Medicine : 8 à 10 h de sommeil de 13 à 18 ans', 'https://aasm.org/advocacy/position-statements/teen-sleep-duration-health-advisory/'],
   aasmAd: ['Watson et al., J Clin Sleep Med 2015 : au moins 7 h pour un adulte', 'https://doi.org/10.5664/jcsm.4758'],
+  /* v39 : sommeil (roue) et compte rendu de la semaine */
+  alkhatib: ['Al Khatib et al., Eur J Clin Nutr 2017 : manque de sommeil et calories mangées (méta-analyse)', 'https://doi.org/10.1038/ejcn.2016.201'],
+  depner: ['Depner et al., Curr Biol 2019 : le sommeil de rattrapage du week-end ne suffit pas', 'https://doi.org/10.1016/j.cub.2019.01.069'],
+  windred: ['Windred et al., Sleep 2024 : la régularité du sommeil prédit mieux la mortalité que sa durée', 'https://doi.org/10.1093/sleep/zsad253'],
+  roenneberg: ['Roenneberg et al., Curr Biol 2012 : jet lag social et poids', 'https://doi.org/10.1016/j.cub.2012.03.038'],
+  lamon: ['Lamon et al., Physiol Rep 2021 : une nuit blanche et la fabrication du muscle', 'https://doi.org/10.14814/phy2.14660'],
+  drake: ['Drake et al., J Clin Sleep Med 2013 : café pris 0, 3 ou 6 h avant le coucher', 'https://doi.org/10.5664/jcsm.3170'],
+  schoen17: ['Schoenfeld et al., J Sports Sci 2017 : séries par semaine et prise de muscle (méta-analyse)', 'https://doi.org/10.1080/02640414.2016.1210197'],
+  paluch: ['Paluch et al., Lancet Public Health 2022 : nombre de pas par jour et mortalité', 'https://doi.org/10.1016/S2468-2667(21)00302-9'],
+  paruthi: ['Paruthi et al., J Clin Sleep Med 2016 : heures de sommeil conseillées jusqu’à 18 ans (AASM)', 'https://doi.org/10.5664/jcsm.5866'],
+  who2020: ['Bull et al., Br J Sports Med 2020 : recommandations de l’OMS sur l’activité physique', 'https://doi.org/10.1136/bjsports-2020-102955'],
   trexler: ['Trexler et al., J Int Soc Sports Nutr 2014 : adaptation du métabolisme à la perte de poids', 'https://doi.org/10.1186/1550-2783-11-7'],
   reds: ['Comité international olympique, Br J Sports Med 2023 : déficit énergétique relatif dans le sport (REDs)', 'https://bjsm.bmj.com/content/57/17/1073'],
   whitt: ['Whittaker et Wu, J Steroid Biochem Mol Biol 2021 : régimes pauvres en gras et testostérone', 'https://doi.org/10.1016/j.jsbmb.2021.105878'],
@@ -60,9 +71,11 @@ const ART = [
     b: ['Dans une étude, des personnes au même régime ont dormi soit 8 h 30, soit 5 h 30 pendant deux semaines. En dormant peu, elles ont perdu 55 % de gras en moins et 60 % de muscle en plus, et elles avaient plus faim.',
       'Le manque de sommeil dérègle la faim : la leptine (l’hormone qui cale) baisse et la ghréline (celle qui donne faim) monte.',
       'À l’inverse, des adultes qui dormaient peu ont dormi environ 1 h de plus par nuit : ils ont mangé environ 270 kcal de moins par jour, sans rien faire d’autre.',
-      ['li', 'Vise au moins 7 h par nuit (adulte), 8 à 10 h entre 13 et 18 ans.', 'Couche-toi à heure fixe, coupe les écrans 30 min avant, chambre fraîche et sombre.', 'Pas de café ni de boisson énergisante en fin de journée.'],
-      'Note ton sommeil au check-in du matin : le bilan te dira s’il peut expliquer une sèche qui bloque.'],
-    src: ['nedel', 'spiegel', 'tasali', 'aasmAd', 'aasmTeen'] },
+      'Dormir peu donne faim : dans les études, les personnes privées de sommeil mangent en moyenne 385 kcal de plus par jour.',
+      'Les horaires comptent aussi : la régularité du sommeil est liée à la santé au moins autant que sa durée, et rattraper le week-end n’efface pas une semaine de nuits courtes.',
+      ['li', 'Vise au moins 7 h par nuit (adulte), 8 à 10 h entre 13 et 18 ans.', 'Couche-toi et lève-toi à heure fixe, même le week-end.', 'Coupe les écrans 30 min avant, chambre fraîche et sombre.', 'Pas de café ni de boisson énergisante dans les 6 h avant de dormir.'],
+      'Note ta nuit sur la roue (check-in du matin, ou Progrès › Bilan › Mon sommeil) : le compte rendu du dimanche te dira si elle freine ta sèche.'],
+    src: ['nedel', 'spiegel', 'tasali', 'alkhatib', 'windred', 'depner', 'drake', 'aasmAd', 'aasmTeen'] },
   { id: 'hormones', k: 'corps', t: 'Déficit et hormones', s: 'Les signes que ton corps encaisse mal',
     b: ['Un déficit trop gros ou trop long fait réagir le corps : il dépense moins (tu bouges moins sans t’en rendre compte), la faim monte, et plusieurs hormones baissent (leptine, hormones de la thyroïde, testostérone). Chez les femmes, les règles peuvent se dérégler.',
       ['li', 'Signes à surveiller : fatigue qui dure, tu as souvent froid, libido en baisse, sommeil qui se dégrade, force qui baisse, humeur à plat.', 'Chez les femmes : règles en retard, plus légères ou absentes.'],
@@ -135,5 +148,5 @@ Object.assign(J.A, {
   artGo: el => { J.closeSheet(); J.go(el.dataset.to); }
 });
 J.VIEWS.savoir = vSavoir;
-J.savoir = { ART, openArt, cards, byId };
+J.savoir = { ART, openArt, cards, byId, S };
 })();

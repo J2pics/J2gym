@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '38';
+const APP_V = '39';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -136,6 +136,11 @@ function normalize(d) {
   for (const k of ['food', 'moves', 'water', 'sleep', 'feel', 'tgDay']) if (!d[k] || typeof d[k] !== 'object' || Array.isArray(d[k])) d[k] = {};
   /* v31 : sommeil { jour: { h, q } }, ressenti { jour: { en, fa, hu, st, li } }, cycle { on, starts: [jours] } */
   for (const [k, x] of Object.entries(d.sleep)) if (!x || !(x.h > 0 && x.h <= 16) || !/^\d{4}-\d\d-\d\d$/.test(k)) delete d.sleep[k];
+    else {   /* v39 : coucher b et réveil w en minutes depuis minuit (les deux ou aucun), temps éveillé aw */
+      const okM = v => Number.isInteger(v) && v >= 0 && v < 1440;
+      if (x.b != null || x.w != null) { if (!okM(x.b) || !okM(x.w)) { delete x.b; delete x.w; delete x.aw; } }
+      if (x.aw != null && !(Number.isInteger(x.aw) && x.aw > 0 && x.aw <= 600)) delete x.aw;
+    }
   for (const [k, x] of Object.entries(d.feel)) if (!x || typeof x !== 'object' || !/^\d{4}-\d\d-\d\d$/.test(k)) delete d.feel[k];
   const cy = d.cycle && typeof d.cycle === 'object' ? d.cycle : {};
   d.cycle = { on: !!cy.on, starts: Array.isArray(cy.starts) ? [...new Set(cy.starts.filter(s => /^\d{4}-\d\d-\d\d$/.test(s)))].sort() : [] };
@@ -452,7 +457,7 @@ const update = () => { render(); renderPad(); };
 const TAB = { home: 'home', set: 'home', partage: 'home', aide: 'home',
   muscu: 'muscu', hist: 'muscu', s: 'muscu', ex: 'muscu', e: 'muscu', r: 'muscu', plan: 'muscu', prog: 'muscu', mob: 'muscu', go: 'muscu',
   nut: 'nut', dep: 'nut', jeune: 'nut',
-  bilan: 'prog', body: 'prog', rang: 'prog', ligue: 'prog', ami: 'prog', photos: 'prog', objectif: 'prog', savoir: 'prog', profil: 'prog' };
+  bilan: 'prog', body: 'prog', rang: 'prog', ligue: 'prog', ami: 'prog', photos: 'prog', objectif: 'prog', savoir: 'prog', profil: 'prog', sommeil: 'prog', semaine: 'prog' };
 const TROOT = { home: 'home', muscu: 'muscu', nut: 'nut', prog: 'bilan' }, lastSeg = { muscu: 'muscu', prog: 'bilan' };
 function renderTabs() {
   const t = TAB[route[0]] || '';
