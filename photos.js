@@ -50,15 +50,38 @@ function kgAt(k) {
   return best ? best.kg : null;
 }
 
-/* ---------- images ---------- */
-async function shrink(file, max, q) {
+/* ---------- images ----------
+   v40 : la photo n'est décodée qu'une fois (avant : deux fois en même temps, 1440 px + vignette, soit le double de
+   mémoire juste au retour de l'appareil photo), via <img> qui redresse la photo selon son orientation (EXIF) dans les
+   navigateurs récents ; createImageBitmap seulement si <img> ne sait pas la lire. */
+function viaImg(file) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(file), im = new Image(), bye = () => { URL.revokeObjectURL(u); im.removeAttribute('src'); };
+    im.onload = () => { if (im.naturalWidth && im.naturalHeight) res({ src: im, w: im.naturalWidth, h: im.naturalHeight, bye }); else { bye(); rej(new Error('vide')); } };
+    im.onerror = () => { bye(); rej(new Error('illisible')); };
+    im.src = u;
+  });
+}
+async function decode(file) {
+  try { return await viaImg(file); } catch (e) { /* essai suivant */ }
   let bmp; try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { bmp = await createImageBitmap(file); }
-  const s = Math.min(1, max / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * s)), h = Math.max(1, Math.round(bmp.height * s));
-  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bmp, 0, 0, w, h);
-  if (bmp.close) bmp.close();
-  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
-  if (!blob) throw new Error('image illisible');
-  return { blob, w, h };
+  return { src: bmp, w: bmp.width, h: bmp.height, bye: () => { if (bmp.close) bmp.close(); } };
+}
+function scaled(src, sw, sh, max) {
+  const s = Math.min(1, max / Math.max(sw, sh)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+const jpeg = (c, q) => new Promise((res, rej) => c.toBlob(b => b ? res({ blob: b, w: c.width, h: c.height }) : rej(new Error('image illisible')), 'image/jpeg', q));
+/* → { img: 1440 px, th: vignette 360 px } (JPEG) */
+async function prep(file) {
+  const d = await decode(file); let big = null, sm = null;
+  try {
+    big = scaled(d.src, d.w, d.h, 1440); d.bye();
+    sm = scaled(big, big.width, big.height, 360);
+    return { img: await jpeg(big, 0.82), th: await jpeg(sm, 0.72) };
+  } finally { d.bye(); for (const c of [big, sm]) if (c) c.width = c.height = 0; /* iPhone : mémoire des canvas rendue tout de suite */ }
 }
 /* date de prise de vue (EXIF DateTimeOriginal) d'un JPEG, sinon null */
 async function exifDate(file) {
@@ -84,28 +107,52 @@ async function exifDate(file) {
   } catch (e) { /* pas d'EXIF */ }
   return null;
 }
-function pickFiles() {
-  return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
-    i.onchange = () => res([...(i.files || [])]); i.click();
-  });
+const MAXN = 8;
+const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name);
+/* photothèque OU appareil photo (menu du téléphone) ; J.pickFiles garde l'input dans la page (bug iPhone v40) */
+async function choose(left) {
+  const L = await J.pickFiles({ accept: 'image/*', multiple: true }), files = L.filter(isImg).slice(0, left);
+  if (L.length && !files.length) J.toast('Ce fichier n’est pas une photo');
+  return files;
+}
+/* une par une (mémoire) ; pose proposée selon la place : face, profil, puis dos */
+async function prepAll(files, from) {
+  const out = [];
+  for (const f of files) {
+    try { const [p, d] = await Promise.all([prep(f), exifDate(f)]); out.push({ ...p, d, pose: POSES[Math.min(from + out.length, 2)][0], url: URL.createObjectURL(p.th.blob) }); }
+    catch (e) { /* photo illisible : ignorée */ }
+  }
+  return out;
 }
 
 /* ---------- ajout ---------- */
 let add = null;
 async function addFlow() {
-  const files = (await pickFiles()).filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name)).slice(0, 8);
+  const files = await choose(MAXN);
   if (!files.length) return;
   J.openSheet(`<div class="sh"><b class="h2">Nouvelles photos</b></div><p class="tx" id="phprep">Préparation de ${plural(files.length, 'photo')}…</p>`);
-  const items = [];
-  for (const [n, f] of files.entries()) {
-    try { const [img, th, d] = await Promise.all([shrink(f, 1440, 0.82), shrink(f, 360, 0.72), exifDate(f)]); items.push({ img, th, d, pose: POSES[Math.min(n, 2)][0], url: URL.createObjectURL(th.blob) }); }
-    catch (e) { /* photo illisible : ignorée */ }
-  }
+  const items = await prepAll(files, 0);
   if (!items.length) { J.closeSheet(); J.toast('Photo illisible : essaie en JPEG ou PNG'); return; }
   const today = N().dkey(Date.now()), d0 = items.map(x => x.d).filter(Boolean).sort().pop();
   add = { items, d: d0 && d0 <= today ? d0 : today, fromExif: !!d0 };
   addRender();
+}
+/* v40 : l'appareil photo ne donne qu'une photo à la fois → « Ajouter une photo » complète la même série (même date),
+   × enlève une photo ratée avant d'enregistrer */
+const phnHtml = () => add.items.map((x, i) => `<div class="phi"><img src="${x.url}" alt="Photo ${i + 1}"><div class="phpo">${POSES.map(([k, l]) => `<button class="${x.pose === k ? 'on' : ''}" data-act="phPose" data-i="${i}" data-v="${k}">${l}</button>`).join('')}</div><button class="icb phrm" data-act="phRm" data-i="${i}" aria-label="Enlever la photo ${i + 1}">${ic('x')}</button></div>`).join('');
+const moreHtml = () => add.items.length >= MAXN ? '' : `<button class="ghost wide" data-act="phMore">${ic('camera')}Ajouter une photo</button>${add.items.length < 3 ? '<p class="mtip">Face, profil et dos : ajoute-les une par une, elles auront la même date.</p>' : ''}`;
+function phnUpdate() { const a = $('#phn'), b = $('#phmore'); if (a) a.innerHTML = phnHtml(); if (b) b.innerHTML = moreHtml(); }
+async function addMore() {
+  if (!add || add.busy || add.saving || add.items.length >= MAXN) return;
+  const a = add, files = await choose(MAXN - a.items.length);
+  if (!files.length || add !== a) return;
+  a.busy = true; const st = $('#phmore'); if (st) st.innerHTML = `<p class="tx">Préparation de ${plural(files.length, 'photo')}…</p>`;
+  const got = await prepAll(files, a.items.length);
+  a.busy = false;
+  if (add !== a) { got.forEach(x => URL.revokeObjectURL(x.url)); return; }
+  a.items.push(...got);
+  if (!got.length) J.toast('Photo illisible : essaie en JPEG ou PNG');
+  phnUpdate();
 }
 function addRender() {
   const kg = kgAt(add.d), today = N().dkey(Date.now());
@@ -113,13 +160,14 @@ function addRender() {
     <label class="field-l" for="phd">Date des photos</label>
     <input class="inp" id="phd" type="date" max="${today}" value="${add.d}" data-in="phd">
     <p class="tx" id="phdk" style="margin:8px 2px 4px">${add.fromExif ? 'Date lue dans la photo. ' : ''}${kg ? `Poids ce jour-là : <b>${fk(kg)} kg</b>` : 'Pas de pesée à cette date.'}</p>
-    <div class="phn">${add.items.map((x, i) => `<div class="phi"><img src="${x.url}" alt=""><div class="phpo">${POSES.map(([k, l]) => `<button class="${x.pose === k ? 'on' : ''}" data-act="phPose" data-i="${i}" data-v="${k}">${l}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="phn" id="phn">${phnHtml()}</div>
+    <div class="phmore" id="phmore">${moreHtml()}</div>
     <p class="src" style="margin:12px 2px 0">Les photos restent sur ce téléphone, elles ne sont envoyées nulle part.</p>
     <button class="btn wide" style="margin-top:14px" data-act="phSave">Enregistrer</button>`, 'ph-sh');
   J.sheetCleanup = () => { if (add && !add.saving) { add.items.forEach(x => URL.revokeObjectURL(x.url)); add = null; } };
 }
 async function addSave() {
-  if (!add || add.saving) return;
+  if (!add || add.saving || add.busy) return;
   const di = $('#phd'), d = di && /^\d{4}-\d\d-\d\d$/.test(di.value) ? di.value : add.d;
   add.saving = true;
   const recs = add.items.map((x, i) => ({ id: uid(), d, pose: x.pose, o: i, w: x.img.w, h: x.img.h, sz: x.img.blob.size + x.th.blob.size, th: x.th.blob, t: Date.now(), _img: x.img.blob }));
@@ -227,21 +275,17 @@ async function exportAll() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); J.toast('Photos sauvegardées');
 }
-function importAll() {
-  const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
-  i.onchange = async () => {
-    const f = i.files[0]; if (!f) return;
-    let j; try { j = JSON.parse(await f.text()); if (j.app !== 'j2shape-photos' || !Array.isArray(j.photos)) throw new Error('format'); } catch (e) { J.toast('Ce n’est pas un fichier de photos J2shape'); return; }
-    const have = new Set(M.map(m => m.id)); let n = 0;
-    for (const p of j.photos) {
-      if (!p || have.has(p.id) || !p.img || !/^\d{4}-\d\d-\d\d$/.test(p.d)) continue;
-      try { const img = await fromData(p.img), th = p.th ? await fromData(p.th) : img;
-        await run(['m', 'i'], 'readwrite', t => { t.objectStore('m').put({ id: p.id, d: p.d, pose: PN[p.pose] ? p.pose : 'autre', o: p.o || 0, w: p.w, h: p.h, sz: img.size + th.size, th, t: Date.now() }); t.objectStore('i').put(img, p.id); }); n++; }
-      catch (e) { /* photo abîmée */ }
-    }
-    await load(); J.render(); J.toast(n ? `${plural(n, 'photo')} restaurée${n > 1 ? 's' : ''}` : 'Aucune nouvelle photo');
-  };
-  i.click();
+async function importAll() {
+  const [f] = await J.pickFiles({ accept: '.json,application/json' }); if (!f) return;
+  let j; try { j = JSON.parse(await f.text()); if (j.app !== 'j2shape-photos' || !Array.isArray(j.photos)) throw new Error('format'); } catch (e) { J.toast('Ce n’est pas un fichier de photos J2shape'); return; }
+  const have = new Set(M.map(m => m.id)); let n = 0;
+  for (const p of j.photos) {
+    if (!p || have.has(p.id) || !p.img || !/^\d{4}-\d\d-\d\d$/.test(p.d)) continue;
+    try { const img = await fromData(p.img), th = p.th ? await fromData(p.th) : img;
+      await run(['m', 'i'], 'readwrite', t => { t.objectStore('m').put({ id: p.id, d: p.d, pose: PN[p.pose] ? p.pose : 'autre', o: p.o || 0, w: p.w, h: p.h, sz: img.size + th.size, th, t: Date.now() }); t.objectStore('i').put(img, p.id); }); n++; }
+    catch (e) { /* photo abîmée */ }
+  }
+  await load(); J.render(); J.toast(n ? `${plural(n, 'photo')} restaurée${n > 1 ? 's' : ''}` : 'Aucune nouvelle photo');
 }
 async function delPhoto(id) {
   await run(['m', 'i'], 'readwrite', t => { t.objectStore('m').delete(id); t.objectStore('i').delete(id); });
@@ -260,6 +304,8 @@ Object.assign(J.A, {
   phAdd: () => addFlow(),
   phPose: el => { const x = add && add.items[+el.dataset.i]; if (!x) return; x.pose = el.dataset.v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); },
   phSave: () => addSave(),
+  phMore: () => addMore(),
+  phRm: el => { if (!add || add.busy) return; const [x] = add.items.splice(+el.dataset.i, 1); if (x) URL.revokeObjectURL(x.url); if (!add.items.length) { J.closeSheet(); return; } phnUpdate(); },
   phCancel: () => J.closeSheet(),
   phView: el => view(el.dataset.id),
   phDel: async el => { const id = el.dataset.id; if (!await J.ask('Supprimer cette photo ?', 'Elle sera effacée de ce téléphone.', 'Supprimer', true)) return; await delPhoto(id); J.render(); J.toast('Photo supprimée'); },

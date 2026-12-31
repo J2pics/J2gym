@@ -1963,3 +1963,7 @@ body[data-r="go"] #app{padding-bottom:calc(var(--sab) + 18px)}
 .wr-d .mu-l{margin:16px 0 10px}
 .wr-tl{margin-top:14px}
 @media (max-width:374px){.wr-k b{font-size:1.45rem}.wr-k span{font-size:9.5px;letter-spacing:.02em}.sl-t .inp{font-size:1.6rem}.ci-s.sl-aw button{font-size:10.5px}}
+/* v40 : photos — × pour enlever une photo avant d'enregistrer, « Ajouter une photo » pour compléter la série */
+.phi .phrm{width:36px;height:36px;color:var(--dim)}
+.phi .phrm svg{width:16px;height:16px}
+.phmore{margin-top:10px}

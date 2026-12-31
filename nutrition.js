@@ -508,8 +508,9 @@ async function detector() {
   return (det = new api.BarcodeDetector({ formats: F }));
 }
 function stopCam() { loopOn = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+/* v40 : J.pickFiles garde l'input dans la page (sur iPhone, la photo prise avec l'appareil photo n'arrivait sinon jamais) */
 function pickImage(capture = true) {
-  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (capture) i.setAttribute('capture', 'environment'); i.onchange = () => res(i.files[0] || null); i.click(); });
+  return J.pickFiles({ accept: 'image/*', capture: capture ? 'environment' : '' }).then(L => L[0] || null);
 }
 function openScan() {
   J.openSheet(`<div class="sh"><b class="h2">Scanner un produit</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>

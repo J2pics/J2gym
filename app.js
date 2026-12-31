@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '39';
+const APP_V = '40';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -1596,18 +1596,46 @@ const A = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('Sauvegarde exportée');
   },
-  import: () => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
-    i.onchange = async () => {
-      const f = i.files[0]; if (!f) return;
-      let d; try { d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.sessions)) throw new Error('format'); } catch (e) { toast('Fichier de sauvegarde invalide'); return; }
-      if (!await ask('Remplacer les données ?', `La sauvegarde contient ${plural(d.sessions.length, 'séance')}. Les données actuelles de ce téléphone seront remplacées.`, 'Importer', true)) return;
-      const key = db.ai; d.active = null; d.timer = null; delete d.exportedAt; db = normalize(d); if (!db.ai.key && key && key.key) db.ai = key; rev++; save(true); applyTheme(); toast('Sauvegarde importée'); go('home');
-    };
-    i.click();
+  import: async () => {
+    const [f] = await pickFiles({ accept: '.json,application/json' }); if (!f) return;
+    let d; try { d = JSON.parse(await f.text()); if (d.v !== 1 || !Array.isArray(d.sessions)) throw new Error('format'); } catch (e) { toast('Fichier de sauvegarde invalide'); return; }
+    if (!await ask('Remplacer les données ?', `La sauvegarde contient ${plural(d.sessions.length, 'séance')}. Les données actuelles de ce téléphone seront remplacées.`, 'Importer', true)) return;
+    const key = db.ai; d.active = null; d.timer = null; delete d.exportedAt; db = normalize(d); if (!db.ai.key && key && key.key) db.ai = key; rev++; save(true); applyTheme(); toast('Sauvegarde importée'); go('home');
   },
   wipe: async () => { if (!await ask('Tout effacer ?', 'Séances, routines et réglages seront supprimés de ce téléphone. Exporte une sauvegarde avant si besoin.', 'Tout effacer', true)) return; localStorage.removeItem(KEY); load(); closePad(); go('home'); toast('Données effacées'); }
 };
+
+/* ---------- choisir un fichier, prendre une photo ----------
+   v40 (bug : « quand on ajoute des photos, ça s'ajoute pas avec Prendre une photo ») : sur iPhone, Safari peut effacer
+   (ramasse-miettes) une <input type=file> créée à la volée mais jamais mise dans la page pendant que l'appareil photo
+   est ouvert, et prendre une photo dure souvent plus de 10 s. Il n'arrive alors ni « change » ni « cancel » : la photo
+   est perdue sans message (WebKit ; même bug corrigé dans immich #29660, basecamp/lexxy #1333). La photothèque, plus
+   rapide, marchait. Donc l'input est rattachée au document et gardée en mémoire jusqu'au retour (addEventListener). */
+let picker = null;
+function pickFiles({ accept = 'image/*', multiple = false, capture = '' } = {}) {
+  if (picker) picker.end([]);
+  return new Promise(res => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = accept; i.multiple = !!multiple;
+    if (capture) i.setAttribute('capture', capture);
+    i.tabIndex = -1; i.setAttribute('aria-hidden', 'true');
+    i.style.cssText = 'position:fixed;top:-9999px;left:-9999px';
+    const me = { i, t: Date.now(), over: false, end: files => { if (me.over) return; me.over = true; if (picker === me) picker = null; i.remove(); res(files); } };
+    i.addEventListener('change', () => me.end([...(i.files || [])]));
+    i.addEventListener('cancel', () => me.end([]));
+    picker = me;
+    document.body.appendChild(i);
+    i.click();
+  });
+}
+/* nouvelle version publiée : on recharge tout seul, mais jamais en pleine séance, ni pendant qu'on prend ou choisit une
+   photo (l'appareil photo met l'app en arrière-plan), ni avec une feuille ouverte (photos pas encore enregistrées) :
+   dans ces cas, au prochain changement de page. Un sélecteur resté ouvert sans réponse ne bloque que 10 min. */
+let updWait = false;
+function tryReload() {
+  if (!updWait || db.active || $('#sheets').innerHTML || (picker && Date.now() - picker.t < 600e3)) return;
+  location.reload();
+}
 
 /* ---------- toast ---------- */
 let toastT = 0, toastFn = null;
@@ -1645,7 +1673,7 @@ document.addEventListener('keydown', ev => {
   else if (k === 'Enter') A.padOk(); else if (k === 'Tab') A.padNext(); else if (k === 'Escape') A.padClose(); else return;
   ev.preventDefault();
 });
-window.addEventListener('hashchange', () => { closeSheet(); closePad(); if (parseRoute()[0] !== 'r') draft = null; render(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { closeSheet(); closePad(); tryReload(); if (parseRoute()[0] !== 'r') draft = null; render(); scrollTo(0, 0); });
 window.addEventListener('scroll', onScroll, { passive: true });
 let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (route[0] === 'e') render(); }, 150); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) write(); else { tick(); renderRest(); } wake(); });
@@ -1660,7 +1688,7 @@ window.J2 = {
   M, EQ, TYPES, A, VIEWS, P,
   on: (name, f) => { (HOOKS[name] = HOOKS[name] || []).push(f); }, hook,
   $, esc, ic, fk, nf, nf1, clock, dur, vol, plural, uid, clone, norm, DF, dayStart, weekStart, ago, isoWeek, pad2,
-  save, write, render, update, go, toast, openSheet, closeSheet, resolveSheet, ask, promptText, pickRest,
+  save, write, render, update, go, toast, openSheet, closeSheet, resolveSheet, ask, promptText, pickRest, pickFiles,
   sheet: (html, cls) => new Promise(res => { openSheet(html, cls); sheetRes = res; }),
   get sheetRes() { return sheetRes; }, set sheetRes(v) { sheetRes = v; }, set sheetCleanup(f) { sheetCleanup = f; },
   after: f => after.push(f), get route() { return route; }, head, suiviHead, chips, cap, THEMES,
@@ -1680,10 +1708,10 @@ function boot() {
   hook('start');
   render();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    /* nouvelle version publiée : on recharge tout seul, sauf en pleine séance */
+    /* nouvelle version publiée : on recharge tout seul (voir tryReload) */
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !db.active) location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) { updWait = true; tryReload(); } });
   }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else setTimeout(boot, 0);
