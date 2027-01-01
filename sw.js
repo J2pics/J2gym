@@ -1,7 +1,7 @@
 /* J2shape — service worker : l'app marche sans réseau (sous-sol de salle).
    Le lecteur de code-barres (vendor/) est mis en cache au premier scan.
    Changer VERSION à chaque mise à jour publiée. */
-const VERSION = 'j2gym-41';
+const VERSION = 'j2gym-42';
 /* photos des Courses saines (img/c/) : cache à part, gardé d'une version à l'autre (une photo = un code-barres, elle ne change pas) */
 const IMGC = 'j2gym-img-1';
 const ASSETS = [

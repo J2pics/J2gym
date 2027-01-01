@@ -3,7 +3,7 @@
    - Données : courses-data.js (window.J2_COURSES), généré par _test/courses/build.py : Open Food Facts (valeurs, photo de
      face, Nutri-Score, NOVA) + Open Prices (prix relevés en magasin, France, depuis 2025). Photos : img/c/<code>.webp.
    - #/courses : magasin (chips), un carrousel par rayon (le meilleur d'abord), « Tout voir » → #/courses/r/<rayon>.
-   - #/courses/r/<rayon> : grille 2 colonnes, filtre par type, tri (les plus achetés, protéines pour 100 kcal, protéines,
+   - #/courses/r/<rayon> : grille 2 colonnes, filtre par type, tri (les plus populaires, protéines pour 100 kcal, protéines,
      calories, prix au kilo).
    - Fiche produit (feuille) : grande photo, pour 100 g + une portion (part de ton objectif de protéines), points forts
      (règlement CE 1924/2006), points d'attention (sel > 1,5 g/100 g = « élevé » des étiquettes britanniques, charcuterie
@@ -57,8 +57,8 @@ const perKg = (it, cents) => (it.pq > 0 ? cents * 10 / it.pq : null);   /* € l
 const kgTxt = (it, cents) => { const v = perKg(it, cents); return v == null ? '' : `${EUR.format(v)}/${unit(it) === 'ml' ? 'L' : 'kg'}`; };
 
 /* tris */
-const SORTS = [['top', 'Les plus achetés'], ['ratio', 'Le plus de protéines pour les calories'], ['p', 'Le plus de protéines'], ['k', 'Le moins calorique'], ['px', 'Le moins cher au kilo']];
-const SORT_S = { top: 'les plus achetés', ratio: 'protéines / calories', p: 'protéines', k: 'calories', px: 'prix au kilo' };
+const SORTS = [['top', 'Les plus populaires'], ['ratio', 'Le plus de protéines pour les calories'], ['p', 'Le plus de protéines'], ['k', 'Le moins calorique'], ['px', 'Le moins cher au kilo']];
+const SORT_S = { top: 'popularité', ratio: 'protéines / calories', p: 'protéines', k: 'calories', px: 'prix au kilo' };
 const sortsFor = () => SORTS.filter(([k]) => !(k === 'k' && minor()));
 const defSort = r => (r === 'feculents' || r === 'legumes' ? 'top' : 'ratio');
 function sorter(k) {
@@ -265,7 +265,7 @@ function foodOf(it) {
 function sortSheet() {
   J.openSheet(`<div class="sh"><b class="h2">Trier</b><button class="icb f" data-act="sheetClose" aria-label="Fermer">${ic('x')}</button></div>
     <div class="opts">${sortsFor().map(([k, l]) => `<button class="opt" data-act="csSort" data-k="${k}"><span style="flex:1">${esc(l)}</span>${RS.sort === k ? ic('check') : ''}</button>`).join('')}</div>
-    <p class="src">« Protéines pour les calories » : les grammes de protéines pour 100 kcal. Plus c’est haut, plus le produit nourrit tes muscles sans beaucoup de calories. Prix au kilo : dernier prix relevé${curShop() ? ` chez ${esc(shopName(curShop()))}` : ' (le moins cher des magasins)'}.</p>`);
+    <p class="src">« Les plus populaires » : les plus scannés sur Open Food Facts et les plus relevés en magasin. « Protéines pour les calories » : les grammes de protéines pour 100 kcal. Plus c’est haut, plus le produit nourrit tes muscles sans beaucoup de calories. Prix au kilo : dernier prix relevé${curShop() ? ` chez ${esc(shopName(curShop()))}` : ' (le moins cher des magasins)'}.</p>`);
 }
 function addText() {
   const i = $('#csadd'); if (!i) return;
