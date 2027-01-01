@@ -744,6 +744,7 @@ function vNut(k) {
   ${recentStrip()}
   ${journal(list)}
   ${waterCard(day)}
+  ${J.courses ? J.courses.nutCard() : ''}
   ${isToday ? J.hook('nutExtra', day) : ''}
   ${wa ? `<div class="sec"><span class="lb ink">7 derniers jours</span><span class="dim" style="font-size:12.5px">${wb ? `${plural(wb.n, 'jour')} complet${wb.n > 1 ? 's' : ''}` : `${plural(wa.jours, 'jour')} noté${wa.jours > 1 ? 's' : ''}`}</span></div>
   <div class="card"><div class="kpis3"><div><b>${fk(wb ? wb.kcal : wa.kcal)}</b><span>kcal / jour</span></div><div><b>${wb ? kSign(wb.avg) : '–'}</b><span>${wb ? balWord(wb.avg) : 'bilan'} / jour</span></div><div><b>${wb ? wb.p : wa.p} g</b><span>protéines / jour</span></div></div>

@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '40';
+const APP_V = '41';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -144,6 +144,11 @@ function normalize(d) {
   for (const [k, x] of Object.entries(d.feel)) if (!x || typeof x !== 'object' || !/^\d{4}-\d\d-\d\d$/.test(k)) delete d.feel[k];
   const cy = d.cycle && typeof d.cycle === 'object' ? d.cycle : {};
   d.cycle = { on: !!cy.on, starts: Array.isArray(cy.starts) ? [...new Set(cy.starts.filter(s => /^\d{4}-\d\d-\d\d$/.test(s)))].sort() : [] };
+  /* v41 : Courses saines (courses.js) — magasin choisi + liste de courses (produit = code-barres c, article libre = texte t) */
+  const cs = d.courses && typeof d.courses === 'object' ? d.courses : {};
+  d.courses = { shop: typeof cs.shop === 'string' && /^[a-z]{1,20}$/.test(cs.shop) ? cs.shop : '',
+    list: (Array.isArray(cs.list) ? cs.list : []).filter(x => x && typeof x.id === 'string' && (/^\d{8,14}$/.test(x.c || '') || (typeof x.t === 'string' && x.t.trim()))).slice(0, 300)
+      .map(x => (x.c ? { id: x.id, c: x.c, done: !!x.done } : { id: x.id, t: x.t.trim().slice(0, 60), done: !!x.done })) };
   if (!d.goal || typeof d.goal !== 'object') d.goal = null;
   if (!d.league || typeof d.league !== 'object' || !d.league.id) d.league = null;
   if (!d.rkSeen || typeof d.rkSeen !== 'object') d.rkSeen = null;
@@ -456,7 +461,7 @@ function render() {
 const update = () => { render(); renderPad(); };
 const TAB = { home: 'home', set: 'home', partage: 'home', aide: 'home',
   muscu: 'muscu', hist: 'muscu', s: 'muscu', ex: 'muscu', e: 'muscu', r: 'muscu', plan: 'muscu', prog: 'muscu', mob: 'muscu', go: 'muscu',
-  nut: 'nut', dep: 'nut', jeune: 'nut',
+  nut: 'nut', dep: 'nut', jeune: 'nut', courses: 'nut',
   bilan: 'prog', body: 'prog', rang: 'prog', ligue: 'prog', ami: 'prog', photos: 'prog', objectif: 'prog', savoir: 'prog', profil: 'prog', sommeil: 'prog', semaine: 'prog' };
 const TROOT = { home: 'home', muscu: 'muscu', nut: 'nut', prog: 'bilan' }, lastSeg = { muscu: 'muscu', prog: 'bilan' };
 function renderTabs() {
