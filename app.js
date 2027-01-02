@@ -63,7 +63,7 @@ const restLabel = s => s ? restTxt(s) : 'Aucun';
 const HOOKS = {};
 const hook = (name, ...a) => (HOOKS[name] || []).map(f => { try { return f(...a) || ''; } catch (e) { console.error(e); return ''; } }).join('');
 /* couleurs définies dans app.css ([data-theme=…]) ; ici : nom + description */
-const APP_V = '42';
+const APP_V = '43';
 const THEMES = {   /* [nom, description, clair ?] */
   bois: ['Bois', 'Graphite et orange bois'], nuit: ['Nuit', 'Noir profond et ambre'], salle: ['Salle', 'Graphite et jaune'],
   lave: ['Lave', 'Braise et rouge orangé'], framboise: ['Framboise', 'Prune et rose'], amethyste: ['Améthyste', 'Violet sombre et lilas'],
@@ -149,6 +149,17 @@ function normalize(d) {
   d.courses = { shop: typeof cs.shop === 'string' && /^[a-z]{1,20}$/.test(cs.shop) ? cs.shop : '',
     list: (Array.isArray(cs.list) ? cs.list : []).filter(x => x && typeof x.id === 'string' && (/^\d{8,14}$/.test(x.c || '') || (typeof x.t === 'string' && x.t.trim()))).slice(0, 300)
       .map(x => (x.c ? { id: x.id, c: x.c, done: !!x.done } : { id: x.id, t: x.t.trim().slice(0, 60), done: !!x.done })) };
+  /* v43 : Défis (defis.js). La première fois (pas encore de db.defis), les pompes de l'année sont mises à tout le monde ;
+     un défi arrêté ne revient pas. Jours invalides, nombres hors limites et défis cassés sont retirés. */
+  const dRe = /^\d{4}-\d\d-\d\d$/, dfs = d.defis && typeof d.defis === 'object' ? d.defis : null, dInt = (v, lo, hi, df) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : df);
+  const tk = (t => `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`)(new Date());
+  d.defis = { list: !dfs ? [{ id: uid(), k: 'pompes', x: 'pompes', nm: '', u: 'r', m: 'an', a: 1, b: 1, s: tk, e: '', log: {} }]
+    : (Array.isArray(dfs.list) ? dfs.list : []).filter(x => x && typeof x.id === 'string' && (x.u === 'r' || x.u === 's') && ['an', 'prog', 'fixe'].includes(x.m) && dRe.test(x.s || '')).slice(0, 30).map(x => {
+      const log = {};
+      if (x.log && typeof x.log === 'object') for (const [k, v] of Object.entries(x.log)) if (dRe.test(k) && Number.isInteger(v) && v > 0 && v < 1e5) log[k] = v;
+      return { id: x.id, k: typeof x.k === 'string' ? x.k.slice(0, 16) : 'perso', x: typeof x.x === 'string' ? x.x.slice(0, 16) : 'autre', nm: typeof x.nm === 'string' ? x.nm.trim().slice(0, 40) : '',
+        u: x.u, m: x.m, a: dInt(x.a, 1, 5000, 1), b: dInt(x.b, 0, 500, 1), s: x.s, e: dRe.test(x.e || '') && x.e >= x.s ? x.e : '', log };
+    }) };
   if (!d.goal || typeof d.goal !== 'object') d.goal = null;
   if (!d.league || typeof d.league !== 'object' || !d.league.id) d.league = null;
   if (!d.rkSeen || typeof d.rkSeen !== 'object') d.rkSeen = null;
@@ -460,7 +471,7 @@ function render() {
 }
 const update = () => { render(); renderPad(); };
 const TAB = { home: 'home', set: 'home', partage: 'home', aide: 'home',
-  muscu: 'muscu', hist: 'muscu', s: 'muscu', ex: 'muscu', e: 'muscu', r: 'muscu', plan: 'muscu', prog: 'muscu', mob: 'muscu', go: 'muscu',
+  muscu: 'muscu', hist: 'muscu', s: 'muscu', ex: 'muscu', e: 'muscu', r: 'muscu', plan: 'muscu', prog: 'muscu', mob: 'muscu', go: 'muscu', defis: 'muscu', compte: 'muscu',
   nut: 'nut', dep: 'nut', jeune: 'nut', courses: 'nut',
   bilan: 'prog', body: 'prog', rang: 'prog', ligue: 'prog', ami: 'prog', photos: 'prog', objectif: 'prog', savoir: 'prog', profil: 'prog', sommeil: 'prog', semaine: 'prog' };
 const TROOT = { home: 'home', muscu: 'muscu', nut: 'nut', prog: 'bilan' }, lastSeg = { muscu: 'muscu', prog: 'bilan' };
@@ -519,6 +530,7 @@ function vHome() {
   </div>
   ${hook('homeQuick', ws)}
   ${a ? '' : hook('homePlan')}
+  ${hook('homeDefi')}
   ${hook('homeFast')}
   ${a ? `<button class="btn wide start" data-act="nav" data-to="wk">Reprendre « ${esc(a.name)} »</button>` : `<button class="btn wide start" data-act="start">Démarrer une séance libre</button>`}
   ${hook('homeProg')}
@@ -541,7 +553,7 @@ function vMuscu() {
   return `${suiviHead('muscu')}
   ${hook('muscuProg')}
   <div class="opts mu-org">${pa ? '' : `<button class="opt two" data-act="nav" data-to="prog">${ic('note')}<span style="flex:1">Programmes<small>Tout prêts, créés par toi ou par l’IA</small></span>${ic('right')}</button>`}
-    <button class="opt two" data-act="nav" data-to="plan">${ic('cal')}<span style="flex:1">Planning<small>${n ? `${n} jour${n > 1 ? 's' : ''} prévu${n > 1 ? 's' : ''} cette semaine` : 'Remplis ta semaine type : l’accueil te dit quoi faire'}</small></span>${ic('right')}</button></div>
+    <button class="opt two" data-act="nav" data-to="plan">${ic('cal')}<span style="flex:1">Planning<small>${n ? `${n} jour${n > 1 ? 's' : ''} prévu${n > 1 ? 's' : ''} cette semaine` : 'Remplis ta semaine type : l’accueil te dit quoi faire'}</small></span>${ic('right')}</button>${hook('muscuOrg')}</div>
   <div class="sec"><span class="lb ink">Routines</span><button class="lk" data-act="nav" data-to="r/new">+ Nouvelle</button></div>
   <div class="stack">${rts.map(rtCard).join('') || (db.programs.length ? '' : '<div class="card empty"><b>Aucune routine</b>Crée ta routine, ou choisis un programme tout prêt.</div>')}</div>
   ${hook('muscuQuick')}
@@ -1638,7 +1650,7 @@ function pickFiles({ accept = 'image/*', multiple = false, capture = '' } = {}) 
    dans ces cas, au prochain changement de page. Un sélecteur resté ouvert sans réponse ne bloque que 10 min. */
 let updWait = false;
 function tryReload() {
-  if (!updWait || db.active || $('#sheets').innerHTML || (picker && Date.now() - picker.t < 600e3)) return;
+  if (!updWait || db.active || $('#sheets').innerHTML || (picker && Date.now() - picker.t < 600e3) || parseRoute()[0] === 'compte') return;   /* v43 : jamais pendant le compteur de pompes */
   location.reload();
 }
 

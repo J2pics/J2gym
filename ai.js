@@ -394,6 +394,7 @@ function context() {
     ...(J.suivi ? J.suivi.ctx() : {}),
     ...(J.week ? J.week.ctx() : {}),
     ...(J.courses ? J.courses.ctx() : {}),
+    ...(J.defis ? J.defis.ctx() : {}),
     ...(J.photos && J.photos.count ? { photos_progression: `${J.photos.count} photos, ${J.photos.dates().length} dates, dernières le ${J.photos.dates()[0]}` } : {})
   };
 }
@@ -432,8 +433,8 @@ function ranksCtx() {
    la valide d'un geste (« Appliquer ») ; ouvrir une page ou lancer un échauffement guidé = un bouton. Les valeurs sont revérifiées
    au moment d'appliquer (bornes, dates, minimum de calories). ---------- */
 const WD = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-const PAGES = { accueil: 'home', nutrition: 'nut', bilan: 'bilan', corps: 'body', photos: 'photos', plan_seche: 'objectif', planning: 'plan', programmes: 'prog', echauffements: 'mob', etirements: 'mob/s', seances: 'hist', exercices: 'ex', rangs: 'rang', depense_du_jour: 'dep', courses_saines: 'courses', liste_de_courses: 'courses/liste', jeune: 'jeune', reglages: 'set', profil: 'profil', comprendre: 'savoir' };
-const PAGE_N = { home: 'Accueil', nut: 'Nutrition', bilan: 'Bilan', body: 'Corps', photos: 'Photos', objectif: 'Plan de sèche', plan: 'Planning', prog: 'Programmes', mob: 'Échauffements', 'mob/s': 'Étirements', hist: 'Séances', ex: 'Exercices', rang: 'Rangs', dep: 'Dépense du jour', courses: 'Courses saines', 'courses/liste': 'Ma liste de courses', jeune: 'Jeûne', set: 'Réglages', profil: 'Profil', savoir: 'Comprendre' };
+const PAGES = { accueil: 'home', nutrition: 'nut', bilan: 'bilan', corps: 'body', photos: 'photos', plan_seche: 'objectif', planning: 'plan', programmes: 'prog', echauffements: 'mob', etirements: 'mob/s', seances: 'hist', exercices: 'ex', rangs: 'rang', depense_du_jour: 'dep', courses_saines: 'courses', defis: 'defis', liste_de_courses: 'courses/liste', jeune: 'jeune', reglages: 'set', profil: 'profil', comprendre: 'savoir' };
+const PAGE_N = { home: 'Accueil', nut: 'Nutrition', bilan: 'Bilan', body: 'Corps', photos: 'Photos', objectif: 'Plan de sèche', plan: 'Planning', prog: 'Programmes', mob: 'Échauffements', 'mob/s': 'Étirements', hist: 'Séances', ex: 'Exercices', rang: 'Rangs', dep: 'Dépense du jour', courses: 'Courses saines', defis: 'Défis', 'courses/liste': 'Ma liste de courses', jeune: 'Jeûne', set: 'Réglages', profil: 'Profil', savoir: 'Comprendre' };
 const MEALK = { 'petit-dejeuner': 'pdj', dejeuner: 'dej', collation: 'col', diner: 'din' };
 const T_ = (type, description, x = {}) => ({ type, ...(description ? { description } : {}), ...x });
 const O_ = (properties, required = []) => ({ type: 'OBJECT', properties, ...(required.length ? { required } : {}) });

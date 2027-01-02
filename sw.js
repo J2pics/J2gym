@@ -1,11 +1,11 @@
 /* J2shape — service worker : l'app marche sans réseau (sous-sol de salle).
    Le lecteur de code-barres (vendor/) est mis en cache au premier scan.
    Changer VERSION à chaque mise à jour publiée. */
-const VERSION = 'j2gym-42';
+const VERSION = 'j2gym-43';
 /* photos des Courses saines (img/c/) : cache à part, gardé d'une version à l'autre (une photo = un code-barres, elle ne change pas) */
 const IMGC = 'j2gym-img-1';
 const ASSETS = [
-  './', 'index.html', 'app.css', 'app.js', 'nutrition.js', 'moves.js', 'league.js', 'plan.js', 'share.js', 'exinfo.js', 'fast.js', 'guide.js', 'programs.js', 'mob.js', 'savoir.js', 'photos.js', 'suivi.js', 'sommeil.js', 'semaine.js', 'courses-data.js', 'courses.js', 'ai.js', 'exercises.js', 'standards.js', 'cardio.js', 'ciqual.js', 'manifest.webmanifest',
+  './', 'index.html', 'app.css', 'app.js', 'nutrition.js', 'moves.js', 'league.js', 'plan.js', 'share.js', 'exinfo.js', 'fast.js', 'guide.js', 'programs.js', 'mob.js', 'savoir.js', 'photos.js', 'suivi.js', 'sommeil.js', 'semaine.js', 'courses-data.js', 'courses.js', 'defis.js', 'ai.js', 'exercises.js', 'standards.js', 'cardio.js', 'ciqual.js', 'manifest.webmanifest',
   'fonts/league-gothic.woff2', 'fonts/montserrat.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'
 ];
